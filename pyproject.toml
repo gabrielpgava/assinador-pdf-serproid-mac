@@ -1,0 +1,53 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "serproid-pdf-signer-mac"
+version = "0.1.0"
+description = "Aplicativo macOS em Python para assinatura digital de PDFs com certificado em nuvem SerproID (ICP-Brasil / PKCS#11) e posicionamento visual da assinatura."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [
+    { name = "Gabriel P Gava" },
+]
+keywords = ["macos", "pdf", "digital-signature", "serproid", "icp-brasil", "pkcs11", "pades"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: MacOS X",
+    "Intended Audience :: End Users/Desktop",
+    "License :: Other/Proprietary License",
+    "Operating System :: MacOS :: MacOS X",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security :: Cryptography",
+]
+dependencies = [
+    "PySide6-Essentials>=6.7",
+    "pypdfium2>=4.30",
+    "pyhanko>=0.25",
+    "python-pkcs11>=0.7",
+    "pillow>=10.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+serproid-pdf-signer = "serproid_pdf_signer.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/gabrielpgava/serproid-pdf-signer-mac"
+Repository = "https://github.com/gabrielpgava/serproid-pdf-signer-mac"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/serproid_pdf_signer"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
