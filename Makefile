@@ -5,7 +5,7 @@ APP_VERSION := $(shell python3 -c 'import tomllib; print(tomllib.load(open("pypr
 DMG_NAME := Assinador-PDF-SerproID-macOS.dmg
 ZIP_NAME := Assinador-PDF-SerproID-v$(APP_VERSION)-macOS.zip
 
-.PHONY: help sync run test test-mode icon build dmg zip mcp clean
+.PHONY: help sync run test test-mode icon build dmg zip release-zip notarize mcp clean
 
 help: ## Mostra os comandos disponíveis
 	@echo "$(APP_NAME) — Comandos do Makefile (macOS SwiftUI + Motor Python)"
@@ -39,6 +39,19 @@ zip: build ## Empacota o .app em .zip pronto para GitHub Releases (usado pelo au
 	rm -f "dist/$(ZIP_NAME)"
 	ditto -c -k --sequesterRsrc --keepParent "dist/$(APP_NAME).app" "dist/$(ZIP_NAME)"
 	@echo "ZIP de release gerado em: dist/$(ZIP_NAME)"
+
+release-zip: ## Compila e empacota o .zip exigindo certificado Apple Developer ID Application
+	REQUIRE_DEVELOPER_ID=1 $(MAKE) zip
+	codesign -dvv "dist/$(APP_NAME).app" 2>&1 | grep -q "Authority=Developer ID Application:" || { echo "Erro: bundle não assinado com Developer ID Application." >&2; exit 1; }
+	@echo "Bundle validado com Developer ID Application: dist/$(ZIP_NAME)"
+
+notarize: ## Notariza dist/$(ZIP_NAME) com xcrun notarytool e aplica stapler (use NOTARY_PROFILE=<perfil>)
+	@if [ -z "$(NOTARY_PROFILE)" ]; then echo "Erro: informe NOTARY_PROFILE=<perfil-no-keychain>." >&2; exit 1; fi
+	xcrun notarytool submit "dist/$(ZIP_NAME)" --keychain-profile "$(NOTARY_PROFILE)" --wait
+	xcrun stapler staple "dist/$(APP_NAME).app"
+	rm -f "dist/$(ZIP_NAME)"
+	ditto -c -k --sequesterRsrc --keepParent "dist/$(APP_NAME).app" "dist/$(ZIP_NAME)"
+	@echo "App notarizado e ZIP atualizado em: dist/$(ZIP_NAME)"
 
 dmg: build ## Empacota o Assinador PDF SerproID.app em um instalador .dmg em dist/
 	hdiutil create -volname "$(APP_NAME)" -srcfolder "dist/$(APP_NAME).app" -ov -format UDZO "dist/$(DMG_NAME)"

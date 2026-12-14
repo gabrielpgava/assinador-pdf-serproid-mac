@@ -10,10 +10,38 @@ BUNDLE_ID="com.idealopposite.assinador-pdf-serproid"
 APP_VERSION="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')"
 ICON_ICNS="src/serproid_pdf_signer/assets/AppIcon.icns"
 ICON_PNG="src/serproid_pdf_signer/assets/icon.png"
+ENTITLEMENTS="$REPO_DIR/scripts/entitlements.plist"
 
 if [ ! -f "$ICON_ICNS" ] || [ ! -f "$ICON_PNG" ]; then
     swift scripts/generate_icon.swift
 fi
+
+resolve_sign_identity() {
+    if [ -n "${APPLE_SIGN_IDENTITY:-}" ]; then
+        printf '%s\n' "$APPLE_SIGN_IDENTITY"
+        return 0
+    fi
+    if [ "${SIGN_MODE:-auto}" = "adhoc" ]; then
+        printf '%s\n' "-"
+        return 0
+    fi
+    local dev_id
+    dev_id="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"Developer ID Application: \([^"]*\)".*/Developer ID Application: \1/p' | head -n 1 || true)"
+    if [ -n "$dev_id" ]; then
+        printf '%s\n' "$dev_id"
+        return 0
+    fi
+    if [ "${REQUIRE_DEVELOPER_ID:-0}" = "1" ]; then
+        echo "Erro: certificado 'Developer ID Application' não encontrado no Keychain." >&2
+        echo "Instale o certificado no Keychain ou defina APPLE_SIGN_IDENTITY." >&2
+        exit 1
+    fi
+    echo "Aviso: 'Developer ID Application' não encontrado; usando assinatura ad-hoc (-)." >&2
+    printf '%s\n' "-"
+}
+
+SIGN_IDENTITY="$(resolve_sign_identity)"
+echo "Identidade de assinatura selecionada: $SIGN_IDENTITY"
 
 # 1. Compilar motor Python leve (sem Qt/PySide6)
 uv run --extra build pyinstaller \
@@ -107,11 +135,28 @@ cat > "$APP_DIR/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-# 4. Assinatura ad-hoc local bottom-up
-find "$APP_DIR/Contents/Resources/serproid-engine" -type f \( -name "*.dylib" -o -name "*.so" -o -perm -111 \) -print0 | \
-    xargs -0 -I{} codesign --force --sign - "{}"
-codesign --force --sign - "$APP_DIR/Contents/MacOS/$APP_NAME"
-codesign --force --sign - "$APP_DIR"
-codesign --verify --strict "$APP_DIR"
+# 4. Assinatura bottom-up (Developer ID com Hardened Runtime ou ad-hoc)
+ENGINE_DIR="$APP_DIR/Contents/Resources/serproid-engine"
+if [ "$SIGN_IDENTITY" = "-" ]; then
+    find "$ENGINE_DIR" -type f \( -name "*.dylib" -o -name "*.so" -o -perm -111 \) -print0 | \
+        xargs -0 -I{} codesign --force --sign - "{}"
+    codesign --force --sign - "$APP_DIR/Contents/MacOS/$APP_NAME"
+    codesign --force --sign - "$APP_DIR"
+else
+    # Bibliotecas compartilhadas (.dylib / .so)
+    while IFS= read -r -d '' libfile; do
+        codesign --force --sign "$SIGN_IDENTITY" --timestamp "$libfile"
+    done < <(find "$ENGINE_DIR" -type f \( -name "*.dylib" -o -name "*.so" \) -print0)
 
-echo "Bundle nativo SwiftUI gerado em: dist/${APP_NAME}.app"
+    # Binários executáveis dentro do motor Python (inclui serproid-engine)
+    while IFS= read -r -d '' binfile; do
+        codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp --entitlements "$ENTITLEMENTS" "$binfile"
+    done < <(find "$ENGINE_DIR" -type f -perm -111 ! -name "*.dylib" ! -name "*.so" -print0)
+
+    # Executável principal SwiftUI e bundle .app
+    codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp --entitlements "$ENTITLEMENTS" "$APP_DIR/Contents/MacOS/$APP_NAME"
+    codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp --entitlements "$ENTITLEMENTS" "$APP_DIR"
+fi
+
+codesign --verify --deep --strict --verbose=2 "$APP_DIR"
+echo "Bundle nativo SwiftUI gerado e assinado em: dist/${APP_NAME}.app (Assinado com: ${SIGN_IDENTITY})"

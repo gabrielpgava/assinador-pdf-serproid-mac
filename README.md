@@ -57,8 +57,10 @@ Comandos prontos via `make`:
 | `make test-mode` | Abre o app SwiftUI em **Modo de Teste** (PDF exemplo + certificado efêmero local) |
 | `make test` | Executa testes Python (`pytest`), testes Swift (`swift test`) e build SwiftUI (`swift build`) |
 | `make icon` | Gera `icon.png` (1024×1024) e `AppIcon.icns` via AppKit/CoreGraphics |
-| `make build` | Gera `dist/Assinador PDF SerproID.app` (binário SwiftUI + helper Python empacotado) |
+| `make build` | Gera `dist/Assinador PDF SerproID.app` (assina automaticamente com `Developer ID Application` se presente, ou ad-hoc) |
 | `make zip` | Empacota `dist/Assinador-PDF-SerproID-v<versao>-macOS.zip` pronto para GitHub Releases |
+| `make release-zip` | Gera o `.app` e `.zip` exigindo certificado `Developer ID Application` + Hardened Runtime |
+| `make notarize` | Notariza `dist/$(ZIP_NAME)` na Apple via `xcrun notarytool` (requer `NOTARY_PROFILE=<perfil>`) |
 | `make dmg` | Empacota o `.app` em `dist/Assinador-PDF-SerproID-macOS.dmg` |
 | `make mcp` | Inicia o servidor MCP em `stdio` para agentes de IA |
 | `make clean` | Limpa pastas `build/`, `dist/`, `macos/.build` e caches |
@@ -71,11 +73,12 @@ O aplicativo consulta o endpoint oficial do GitHub:
 
 - `https://api.github.com/repos/gabrielpgava/assinador-pdf-serproid-mac/releases/latest`
 
-Para publicar uma nova versão com suporte ao auto-update em um clique:
+Para publicar uma nova versão assinada com suporte ao auto-update em um clique (veja o passo a passo completo em [`AGENTS.md`](AGENTS.md)):
 
-1. Atualize a `version` em `pyproject.toml` (e em `Models.swift`).
-2. Gere o `.zip` assinado para distribuição com `make zip`.
-3. Crie a tag e publique o release no GitHub anexando o `.zip`:
+1. Atualize a versão em `pyproject.toml`, `src/serproid_pdf_signer/__init__.py` e `macos/Sources/AssinadorPDFSerproID/Models.swift`.
+2. Execute `make test`.
+3. Gere o `.zip` assinado com `Developer ID Application` (Hardened Runtime): `REQUIRE_DEVELOPER_ID=1 make zip` (e opcionalmente `NOTARY_PROFILE=<perfil> make notarize`).
+4. Faça o commit/push para `main` e publique o release no GitHub anexando o `.zip`:
 
 ```bash
 gh release create v0.2.0 "dist/Assinador-PDF-SerproID-v0.2.0-macOS.zip" \
