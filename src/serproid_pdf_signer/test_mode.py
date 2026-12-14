@@ -43,7 +43,7 @@ def create_sample_pdf(path: Path) -> Path:
             "0.11 0.30 0.85 rg",
             "0 760 595 82 re f",
             "1 1 1 rg",
-            "BT /F2 18 Tf 48 798 Td (" + _pdf_escape("SerproID PDF Signer - Documento de Teste") + ") Tj ET",
+            "BT /F2 18 Tf 48 798 Td (" + _pdf_escape("Assinador PDF SerproID - Documento de Teste") + ") Tj ET",
             "BT /F1 10 Tf 48 778 Td (" + _pdf_escape("Ambiente de demonstracao local (sem validade juridica)") + ") Tj ET",
             "0.12 0.14 0.18 rg",
             "BT /F2 13 Tf 48 710 Td (" + _pdf_escape("1. Objetivo deste arquivo") + ") Tj ET",

@@ -208,6 +208,36 @@ wheels = [
 ]
 
 [[package]]
+name = "assinador-pdf-serproid-mac"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "pillow" },
+    { name = "pyhanko" },
+    { name = "pypdfium2" },
+    { name = "python-pkcs11" },
+]
+
+[package.optional-dependencies]
+build = [
+    { name = "pyinstaller" },
+]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pillow", specifier = ">=10.0" },
+    { name = "pyhanko", specifier = ">=0.25" },
+    { name = "pyinstaller", marker = "extra == 'build'", specifier = ">=6.10" },
+    { name = "pypdfium2", specifier = ">=4.30" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
+    { name = "python-pkcs11", specifier = ">=0.7" },
+]
+provides-extras = ["dev", "build"]
+
+[[package]]
 name = "attrs"
 version = "26.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1273,36 +1303,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/85/9f/01a1a99704853cb63
 wheels = [
     { url = "https://files.pythonhosted.org/packages/de/3d/8161f7711c017e01ac9f008dfddd9410dff3674334c233bde66e7ba65bbf/pywin32_ctypes-0.2.3-py3-none-any.whl", hash = "sha256:8a1513379d709975552d202d942d9837758905c8d01eb82b8bcc30918929e7b8", size = 30756, upload-time = "2024-08-14T10:15:33.187Z" },
 ]
-
-[[package]]
-name = "serproid-pdf-signer-mac"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "pillow" },
-    { name = "pyhanko" },
-    { name = "pypdfium2" },
-    { name = "python-pkcs11" },
-]
-
-[package.optional-dependencies]
-build = [
-    { name = "pyinstaller" },
-]
-dev = [
-    { name = "pytest" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "pillow", specifier = ">=10.0" },
-    { name = "pyhanko", specifier = ">=0.25" },
-    { name = "pyinstaller", marker = "extra == 'build'", specifier = ">=6.10" },
-    { name = "pypdfium2", specifier = ">=4.30" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
-    { name = "python-pkcs11", specifier = ">=0.7" },
-]
-provides-extras = ["dev", "build"]
 
 [[package]]
 name = "setuptools"

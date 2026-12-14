@@ -3,14 +3,15 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-APP_NAME = "SerproID PDF Signer"
-APP_SLUG = "serproid-pdf-signer"
-APP_BUNDLE_ID = "com.idealopposite.serproid-pdf-signer"
+APP_NAME = "Assinador PDF SerproID"
+APP_SLUG = "assinador-pdf-serproid"
+APP_BUNDLE_ID = "com.idealopposite.assinador-pdf-serproid"
 APP_TAGLINE = "Assinatura digital de PDFs no macOS com SerproID (ICP-Brasil)"
 
 DEVELOPER_NAME = "Ideal Opposite"
 DEVELOPER_URL = "https://idealopposite.com"
-REPO_URL = "https://github.com/gabrielpgava/serproid-pdf-signer-mac"
+REPO_URL = "https://github.com/gabrielpgava/assinador-pdf-serproid-mac"
+RELEASES_API_URL = "https://api.github.com/repos/gabrielpgava/assinador-pdf-serproid-mac/releases/latest"
 
 LICENSE_NAME = "PolyForm Shield License 1.0.0"
 LICENSE_URL = "https://polyformproject.org/licenses/shield/1.0.0"

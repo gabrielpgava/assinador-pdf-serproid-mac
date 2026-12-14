@@ -73,13 +73,13 @@ def _print_output(data: Any, as_json: bool) -> None:
 
 
 def _launch_native_gui(initial_pdf: str | None = None, *, test_mode: bool = False) -> int:
-    """Abre a interface nativa macOS em SwiftUI (SerproID PDF Signer)."""
+    """Abre a interface nativa macOS em SwiftUI (Assinador PDF SerproID)."""
     repo_root = Path(__file__).resolve().parent.parent.parent
     candidates = [
         repo_root / "dist" / f"{APP_NAME}.app" / "Contents" / "MacOS" / APP_NAME,
         Path(f"/Applications/{APP_NAME}.app/Contents/MacOS/{APP_NAME}"),
-        repo_root / "macos" / ".build" / "release" / "SerproIDPDFSigner",
-        repo_root / "macos" / ".build" / "debug" / "SerproIDPDFSigner",
+        repo_root / "macos" / ".build" / "release" / "AssinadorPDFSerproID",
+        repo_root / "macos" / ".build" / "debug" / "AssinadorPDFSerproID",
     ]
     exe = next((p for p in candidates if p.is_file()), None)
     if exe is None:

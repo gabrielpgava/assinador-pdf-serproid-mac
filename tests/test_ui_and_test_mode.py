@@ -8,6 +8,8 @@ from serproid_pdf_signer.metadata import (
     APP_NAME,
     DEVELOPER_NAME,
     DEVELOPER_URL,
+    RELEASES_API_URL,
+    REPO_URL,
     asset_path,
 )
 from serproid_pdf_signer.signer import SignatureConfig, sign_pdf_with_signer
@@ -15,9 +17,11 @@ from serproid_pdf_signer.test_mode import prepare_test_mode
 
 
 def test_metadata_and_bundled_icons():
-    assert APP_NAME == "SerproID PDF Signer"
+    assert APP_NAME == "Assinador PDF SerproID"
     assert DEVELOPER_NAME == "Ideal Opposite"
     assert DEVELOPER_URL == "https://idealopposite.com"
+    assert REPO_URL == "https://github.com/gabrielpgava/assinador-pdf-serproid-mac"
+    assert RELEASES_API_URL == "https://api.github.com/repos/gabrielpgava/assinador-pdf-serproid-mac/releases/latest"
     assert asset_path("icon.png").is_file()
     assert asset_path("AppIcon.icns").is_file()
 

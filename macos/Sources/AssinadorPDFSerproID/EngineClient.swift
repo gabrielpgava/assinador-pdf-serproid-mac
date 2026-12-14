@@ -110,7 +110,7 @@ final class EngineClient {
             case .uv(let uvURL, let repoRoot):
                 process.executableURL = uvURL
                 process.currentDirectoryURL = repoRoot
-                process.arguments = ["run", "--directory", repoRoot.path, "serproid-pdf-signer"] + arguments
+                process.arguments = ["run", "--directory", repoRoot.path, "assinador-pdf-serproid"] + arguments
             }
 
             let outPipe = Pipe()

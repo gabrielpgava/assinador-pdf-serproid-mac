@@ -4,7 +4,9 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @ObservedObject var state: AppState
+    @ObservedObject var updater: UpdateManager
     @State private var isDropTargeted = false
+    @State private var isUpdateBannerDismissed = false
 
     private var numberFormatter: NumberFormatter {
         let f = NumberFormatter()
@@ -111,10 +113,48 @@ struct ContentView: View {
                 state.openFile(result.outputPath)
             }
         }
+        .sheet(isPresented: $updater.isSheetPresented) {
+            UpdateView(updater: updater)
+        }
+        .alert("Atualizações", isPresented: Binding(
+            get: { updater.upToDateAlertMessage != nil },
+            set: { if !$0 { updater.upToDateAlertMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { updater.upToDateAlertMessage = nil }
+        } message: {
+            Text(updater.upToDateAlertMessage ?? "")
+        }
     }
 
     private var leftCanvasPane: some View {
         VStack(spacing: 0) {
+            if let release = updater.availableRelease, !isUpdateBannerDismissed {
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .foregroundStyle(Color.accentColor)
+                    Text("Nova versão v\(release.displayVersion) disponível no GitHub.")
+                        .font(.caption.weight(.semibold))
+                    Spacer()
+                    Button("Atualizar...") {
+                        updater.isSheetPresented = true
+                    }
+                    .controlSize(.small)
+                    .buttonStyle(.borderedProminent)
+                    Button {
+                        isUpdateBannerDismissed = true
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Ocultar aviso")
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Color.accentColor.opacity(0.12))
+                Divider()
+            }
+
             if state.isTestMode {
                 HStack(spacing: 8) {
                     Image(systemName: "wrench.and.screwdriver.fill")

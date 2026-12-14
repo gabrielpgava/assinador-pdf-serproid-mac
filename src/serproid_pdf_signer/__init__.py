@@ -1,4 +1,4 @@
-"""SerproID PDF Signer — Assinador de PDFs para macOS com SerproID (ICP-Brasil / PKCS#11)."""
+"""Assinador PDF SerproID — Assinador de PDFs para macOS com SerproID (ICP-Brasil / PKCS#11)."""
 
 import warnings
 

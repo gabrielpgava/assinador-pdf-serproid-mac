@@ -1,9 +1,11 @@
 .DEFAULT_GOAL := help
 
-APP_NAME := SerproID PDF Signer
-DMG_NAME := SerproID-PDF-Signer-macOS.dmg
+APP_NAME := Assinador PDF SerproID
+APP_VERSION := $(shell python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+DMG_NAME := Assinador-PDF-SerproID-macOS.dmg
+ZIP_NAME := Assinador-PDF-SerproID-v$(APP_VERSION)-macOS.zip
 
-.PHONY: help sync run test test-mode icon build dmg mcp clean
+.PHONY: help sync run test test-mode icon build dmg zip mcp clean
 
 help: ## Mostra os comandos disponíveis
 	@echo "$(APP_NAME) — Comandos do Makefile (macOS SwiftUI + Motor Python)"
@@ -15,14 +17,15 @@ sync: ## Sincroniza ambiente Python com uv e compila o pacote SwiftUI
 
 run: ## Compila e abre o aplicativo nativo SwiftUI com SerproID real
 	cd macos && swift build
-	SERPROID_REPO_ROOT="$(CURDIR)" "$$(cd macos && swift build --show-bin-path)/SerproIDPDFSigner"
+	SERPROID_REPO_ROOT="$(CURDIR)" "$$(cd macos && swift build --show-bin-path)/AssinadorPDFSerproID"
 
 test-mode: ## Abre o aplicativo nativo SwiftUI em Modo de Teste (PDF exemplo + cert efêmero)
 	cd macos && swift build
-	SERPROID_REPO_ROOT="$(CURDIR)" "$$(cd macos && swift build --show-bin-path)/SerproIDPDFSigner" --test-mode
+	SERPROID_REPO_ROOT="$(CURDIR)" "$$(cd macos && swift build --show-bin-path)/AssinadorPDFSerproID" --test-mode
 
-test: ## Executa a suíte Python (pytest) e verifica compilação SwiftUI
+test: ## Executa a suíte Python (pytest), testes Swift (swift test) e build SwiftUI
 	uv run --extra dev pytest -v
+	cd macos && swift test
 	cd macos && swift build
 
 icon: ## Gera o ícone macOS (icon.png e AppIcon.icns) via AppKit/CoreGraphics
@@ -32,12 +35,17 @@ build: icon ## Gera pacote Python (wheel/sdist) e o bundle nativo macOS (.app) e
 	uv build
 	./scripts/build_macos_app.sh
 
-dmg: build ## Empacota o SerproID PDF Signer.app em um instalador .dmg em dist/
+zip: build ## Empacota o .app em .zip pronto para GitHub Releases (usado pelo auto-update)
+	rm -f "dist/$(ZIP_NAME)"
+	ditto -c -k --sequesterRsrc --keepParent "dist/$(APP_NAME).app" "dist/$(ZIP_NAME)"
+	@echo "ZIP de release gerado em: dist/$(ZIP_NAME)"
+
+dmg: build ## Empacota o Assinador PDF SerproID.app em um instalador .dmg em dist/
 	hdiutil create -volname "$(APP_NAME)" -srcfolder "dist/$(APP_NAME).app" -ov -format UDZO "dist/$(DMG_NAME)"
 	@echo "DMG gerado em: dist/$(DMG_NAME)"
 
 mcp: ## Inicia o servidor MCP JSON-RPC em stdio para agentes de IA
-	uv run serproid-pdf-signer mcp
+	uv run assinador-pdf-serproid mcp
 
 clean: ## Remove artefatos temporários de build e cache
 	rm -rf build dist *.egg-info .pytest_cache src/*.egg-info macos/.build

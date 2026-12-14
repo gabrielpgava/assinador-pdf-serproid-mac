@@ -1,4 +1,4 @@
-"""Ponto de entrada do bundle macOS PyInstaller para o SerproID PDF Signer."""
+"""Ponto de entrada do bundle macOS PyInstaller para o Assinador PDF SerproID."""
 
 from serproid_pdf_signer.cli import main
 

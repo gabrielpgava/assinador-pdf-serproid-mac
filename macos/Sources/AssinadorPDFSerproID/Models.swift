@@ -2,13 +2,21 @@ import CoreGraphics
 import Foundation
 
 enum AppMetadata {
-    static let appName = "SerproID PDF Signer"
-    static let appSlug = "serproid-pdf-signer"
+    static let appName = "Assinador PDF SerproID"
+    static let appSlug = "assinador-pdf-serproid"
     static let version = "0.1.0"
+    static var currentVersion: String {
+        if let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String, !v.isEmpty {
+            return v
+        }
+        return version
+    }
     static let tagline = "Assinatura digital de PDFs no macOS com SerproID (ICP-Brasil)"
     static let developerName = "Ideal Opposite"
     static let developerURL = URL(string: "https://idealopposite.com")!
-    static let repoURL = URL(string: "https://github.com/gabrielpgava/serproid-pdf-signer-mac")!
+    static let repoDisplayName = "github.com/gabrielpgava/assinador-pdf-serproid-mac"
+    static let repoURL = URL(string: "https://github.com/gabrielpgava/assinador-pdf-serproid-mac")!
+    static let releasesAPIURL = URL(string: "https://api.github.com/repos/gabrielpgava/assinador-pdf-serproid-mac/releases/latest")!
     static let licenseName = "PolyForm Shield License 1.0.0"
     static let licenseURL = URL(string: "https://polyformproject.org/licenses/shield/1.0.0")!
     static let copyright = "Copyright © 2026 Ideal Opposite"

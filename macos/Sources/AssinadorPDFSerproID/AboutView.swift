@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 struct AboutView: View {
+    @ObservedObject var updater: UpdateManager
     @Environment(\.dismiss) private var dismiss
 
     private var iconImage: NSImage? {
@@ -25,7 +26,7 @@ struct AboutView: View {
             VStack(spacing: 4) {
                 Text(AppMetadata.appName)
                     .font(.title2.bold())
-                Text("Versão \(AppMetadata.version) • macOS")
+                Text("Versão \(AppMetadata.currentVersion) • macOS")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Text(AppMetadata.tagline)
@@ -51,7 +52,7 @@ struct AboutView: View {
                 HStack(spacing: 4) {
                     Text("Código-fonte:")
                         .foregroundStyle(.secondary)
-                    Link("github.com/gabrielpgava/serproid-pdf-signer-mac", destination: AppMetadata.repoURL)
+                    Link(AppMetadata.repoDisplayName, destination: AppMetadata.repoURL)
                 }
                 .font(.caption)
 
@@ -68,8 +69,16 @@ struct AboutView: View {
                     .padding(.top, 2)
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Button("Atualizações...") {
+                    Task {
+                        await updater.checkForUpdates(manual: true)
+                    }
+                }
+                .buttonStyle(.bordered)
+
                 Spacer()
+
                 Link("Visitar \(AppMetadata.developerName)", destination: AppMetadata.developerURL)
                     .buttonStyle(.bordered)
                 Button("Fechar") {
@@ -81,6 +90,6 @@ struct AboutView: View {
             .padding(.top, 4)
         }
         .padding(24)
-        .frame(width: 410)
+        .frame(width: 430)
     }
 }

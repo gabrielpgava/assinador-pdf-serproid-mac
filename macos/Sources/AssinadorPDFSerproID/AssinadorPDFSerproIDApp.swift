@@ -44,9 +44,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
-struct SerproIDPDFSignerApp: App {
+struct AssinadorPDFSerproIDApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var state: AppState
+    @StateObject private var updater = UpdateManager()
     @Environment(\.openWindow) private var openWindow
 
     init() {
@@ -59,9 +60,10 @@ struct SerproIDPDFSignerApp: App {
 
     var body: some Scene {
         WindowGroup(state.isTestMode ? "\(AppMetadata.appName) [Modo de Teste]" : AppMetadata.appName) {
-            ContentView(state: state)
+            ContentView(state: state, updater: updater)
                 .onAppear {
                     appDelegate.state = state
+                    updater.checkOnLaunchIfNeeded(isTestMode: state.isTestMode)
                 }
         }
         .defaultSize(width: 1120, height: 720)
@@ -70,6 +72,12 @@ struct SerproIDPDFSignerApp: App {
                 Button("Sobre o \(AppMetadata.appName)") {
                     openWindow(id: "about")
                 }
+                Button("Verificar Atualizações...") {
+                    Task {
+                        await updater.checkForUpdates(manual: true)
+                    }
+                }
+                Toggle("Verificar atualizações automaticamente", isOn: $updater.autoCheckUpdates)
             }
 
             CommandGroup(after: .newItem) {
@@ -89,6 +97,11 @@ struct SerproIDPDFSignerApp: App {
                 Button("Sobre o \(AppMetadata.appName)") {
                     openWindow(id: "about")
                 }
+                Button("Verificar Atualizações...") {
+                    Task {
+                        await updater.checkForUpdates(manual: true)
+                    }
+                }
                 Divider()
                 Button("Site da \(AppMetadata.developerName)") {
                     NSWorkspace.shared.open(AppMetadata.developerURL)
@@ -100,7 +113,7 @@ struct SerproIDPDFSignerApp: App {
         }
 
         Window("Sobre o \(AppMetadata.appName)", id: "about") {
-            AboutView()
+            AboutView(updater: updater)
         }
         .windowResizability(.contentSize)
     }

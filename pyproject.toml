@@ -3,9 +3,9 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "serproid-pdf-signer-mac"
+name = "assinador-pdf-serproid-mac"
 version = "0.1.0"
-description = "Aplicativo macOS em Python para assinatura digital de PDFs com certificado em nuvem SerproID (ICP-Brasil / PKCS#11) e posicionamento visual da assinatura."
+description = "Aplicativo nativo macOS (SwiftUI + motor Python PKCS#11) para assinatura digital de PDFs com certificado em nuvem SerproID (ICP-Brasil / PAdES-B), posicionamento visual, CLI JSON e servidor MCP."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
@@ -41,11 +41,12 @@ build = [
 ]
 
 [project.scripts]
+assinador-pdf-serproid = "serproid_pdf_signer.cli:main"
 serproid-pdf-signer = "serproid_pdf_signer.cli:main"
 
 [project.urls]
 Homepage = "https://idealopposite.com"
-Repository = "https://github.com/gabrielpgava/serproid-pdf-signer-mac"
+Repository = "https://github.com/gabrielpgava/assinador-pdf-serproid-mac"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/serproid_pdf_signer"]

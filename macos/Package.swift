@@ -2,17 +2,27 @@
 import PackageDescription
 
 let package = Package(
-    name: "SerproIDPDFSigner",
+    name: "AssinadorPDFSerproID",
     platforms: [
         .macOS(.v14),
     ],
     products: [
-        .executable(name: "SerproIDPDFSigner", targets: ["SerproIDPDFSigner"]),
+        .executable(name: "AssinadorPDFSerproID", targets: ["AssinadorPDFSerproID"]),
     ],
     targets: [
+        .target(
+            name: "UpdateKit",
+            path: "Sources/UpdateKit"
+        ),
         .executableTarget(
-            name: "SerproIDPDFSigner",
-            path: "Sources/SerproIDPDFSigner"
+            name: "AssinadorPDFSerproID",
+            dependencies: ["UpdateKit"],
+            path: "Sources/AssinadorPDFSerproID"
+        ),
+        .testTarget(
+            name: "UpdateKitTests",
+            dependencies: ["UpdateKit"],
+            path: "Tests/UpdateKitTests"
         ),
     ]
 )

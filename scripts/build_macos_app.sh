@@ -5,8 +5,9 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$REPO_DIR"
 
-APP_NAME="SerproID PDF Signer"
-BUNDLE_ID="com.idealopposite.serproid-pdf-signer"
+APP_NAME="Assinador PDF SerproID"
+BUNDLE_ID="com.idealopposite.assinador-pdf-serproid"
+APP_VERSION="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')"
 ICON_ICNS="src/serproid_pdf_signer/assets/AppIcon.icns"
 ICON_PNG="src/serproid_pdf_signer/assets/icon.png"
 
@@ -35,7 +36,7 @@ swift build -c release
 SWIFT_BIN_DIR="$(swift build -c release --show-bin-path)"
 popd >/dev/null
 
-SWIFT_BIN="${SWIFT_BIN_DIR}/SerproIDPDFSigner"
+SWIFT_BIN="${SWIFT_BIN_DIR}/AssinadorPDFSerproID"
 if [ ! -x "$SWIFT_BIN" ]; then
     echo "Erro: binário SwiftUI não encontrado em $SWIFT_BIN" >&2
     exit 1
@@ -74,9 +75,9 @@ cat > "$APP_DIR/Contents/Info.plist" <<EOF
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.1.0</string>
+    <string>${APP_VERSION}</string>
     <key>CFBundleVersion</key>
-    <string>0.1.0</string>
+    <string>${APP_VERSION}</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>

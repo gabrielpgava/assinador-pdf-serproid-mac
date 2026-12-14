@@ -6,9 +6,9 @@ REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$REPO_DIR"
 
 if command -v uv >/dev/null 2>&1; then
-    exec uv run serproid-pdf-signer "$@"
-elif [ -x ".venv/bin/serproid-pdf-signer" ]; then
-    exec ".venv/bin/serproid-pdf-signer" "$@"
+    exec uv run assinador-pdf-serproid "$@"
+elif [ -x ".venv/bin/assinador-pdf-serproid" ]; then
+    exec ".venv/bin/assinador-pdf-serproid" "$@"
 elif command -v python3 >/dev/null 2>&1; then
     exec python3 -m serproid_pdf_signer.cli "$@"
 else
