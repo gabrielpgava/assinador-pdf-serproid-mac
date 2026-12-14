@@ -1,10 +1,9 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
-from PySide6.QtWidgets import QApplication, QLabel
-
-from serproid_pdf_signer.app import AboutDialog, MainWindow
+from serproid_pdf_signer.cli import main
 from serproid_pdf_signer.metadata import (
     APP_NAME,
     DEVELOPER_NAME,
@@ -40,46 +39,30 @@ def test_test_mode_prepares_pdf_and_signs_offline(tmp_path: Path):
     assert res.validation.intact and res.validation.valid and res.validation.trusted
 
 
-def test_about_dialog_and_main_window_test_mode(monkeypatch):
-    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
-    app = QApplication.instance() or QApplication([])
-    _ = app
+def test_cli_test_sample_and_test_sign_json(tmp_path: Path, capsys):
+    sample_pdf = tmp_path / "sample.pdf"
+    rc1 = main(["test-sample", "--out", str(sample_pdf), "--json"])
+    assert rc1 == 0
+    out1 = json.loads(capsys.readouterr().out)
+    assert Path(out1["sample_pdf"]).is_file()
 
-    about = AboutDialog()
-    labels_text = " ".join(lbl.text() for lbl in about.findChildren(QLabel))
-    assert "Ideal Opposite" in labels_text
-    assert "https://idealopposite.com" in labels_text
-    assert "PolyForm Shield" in labels_text
-    about.close()
-
-    win = MainWindow(test_mode=True)
-    assert APP_NAME in win.windowTitle()
-    assert "Modo de Teste" in win.windowTitle()
-    assert win.canvas.page_count() == 2
-
-    win.canvas.place_preset("bottom_right")
-    box_br = win.canvas.get_signature_box()
-    win.canvas.place_preset("middle_center")
-    box_mc = win.canvas.get_signature_box()
-    assert box_mc.y0 > box_br.y0
-    win.close()
-
-
-def test_sidebar_no_horizontal_overflow_with_long_cert_at_small_resolution(monkeypatch):
-    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
-    app = QApplication.instance() or QApplication([])
-    win = MainWindow(test_mode=True)
-    win.resize(900, 600)
-    win.cmb_cert.clear()
-    win.cmb_cert.addItem(
-        "EMPRESA EXEMPLO DE TECNOLOGIA E SOLUCOES AVANCADAS LTDA:00000000000000 (válido até 30/11/2028)",
-        "0102",
+    signed_pdf = tmp_path / "sample_assinado.pdf"
+    rc2 = main(
+        [
+            "test-sign",
+            str(sample_pdf),
+            "-o",
+            str(signed_pdf),
+            "--page",
+            "last",
+            "--box",
+            "137,90,457,156",
+            "--json",
+        ]
     )
-    win.show()
-    app.processEvents()
-
-    assert win._scroll_area.widget().minimumSizeHint().width() <= win._scroll_area.viewport().width() + 2
-    assert win.btn_refresh_certs.geometry().right() <= win._right_panel.width()
-    assert win.btn_sign.isVisible()
-    assert win.btn_sign.geometry().right() <= win._right_panel.width()
-    win.close()
+    assert rc2 == 0
+    out2 = json.loads(capsys.readouterr().out)
+    assert Path(out2["output_path"]).is_file()
+    assert out2["validation"]["intact"] is True
+    assert out2["validation"]["valid"] is True
+    assert out2["validation"]["trusted"] is True

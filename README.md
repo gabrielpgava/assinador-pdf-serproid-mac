@@ -1,6 +1,6 @@
 # SerproID PDF Signer (macOS)
 
-Aplicativo desktop em Python, CLI estruturada (`--json`) e servidor **MCP (Model Context Protocol)** focados em **macOS** para assinar documentos PDF com certificado digital em nuvem **SerproID** (ICP-Brasil / e-CPF / e-CNPJ via PKCS#11).
+Aplicativo nativo macOS em **SwiftUI + PDFKit** alimentado pelo motor criptográfico em Python (`pyHanko` + `python-pkcs11`), além de CLI estruturada (`--json`) e servidor **MCP (Model Context Protocol)** para assinar documentos PDF com certificado digital em nuvem **SerproID** (ICP-Brasil / e-CPF / e-CNPJ).
 
 Desenvolvido por **[Ideal Opposite](https://idealopposite.com)**.
 
@@ -9,15 +9,21 @@ Desenvolvido por **[Ideal Opposite](https://idealopposite.com)**.
 
 ---
 
+## Arquitetura
+
+- **Interface macOS 100% nativa (SwiftUI + Apple `PDFKit`):** localizada em [`macos/`](macos/), entrega fluidez, zoom/rolagem nativos, menus Apple HIG, inspetor responsivo e diálogo **Sobre** nativo sem dependências pesadas de UI.
+- **Motor PKCS#11 / PAdES-B em Python:** localizado em [`src/serproid_pdf_signer/`](src/serproid_pdf_signer/), responsável pela comunicação com `libneoidp11.dylib`, cadeia ICP-Brasil, carimbo visual com logo, validação offline, CLI `--json` e servidor MCP.
+
+---
+
 ## Principais recursos
 
-- **Focado em macOS (Apple Silicon & Intel):** descoberta automática da `libneoidp11.dylib` em `/Applications/SerproID Desktop.app` (ou `NeoID Desktop.app`) e carregamento automático das cadeias ICP-Brasil instaladas junto ao app.
-- **Experiência macOS polida (GUI PySide6):**
-  - Tela inicial com área de arrastar e soltar (drag & drop) e renderização em alta definição (`pypdfium2`).
-  - Quadro de assinatura **arrastável e redimensionável pelos 4 cantos** diretamente sobre qualquer página, além de atalhos rápidos de posição (`Inf. Centro`, `Inf. Direita`, `Centro`) e ajuste fino `X / Y / Largura / Altura`.
-  - Suporte opcional a **logo personalizado (PNG/JPG com transparência)** com miniatura em tempo real, texto adicional, motivo, local e borda configurável.
+- **Focado em macOS (macOS 14+, Apple Silicon & Intel):** descoberta automática da `libneoidp11.dylib` em `/Applications/SerproID Desktop.app` (ou `NeoID Desktop.app`) e carregamento automático das cadeias ICP-Brasil instaladas junto ao app.
+- **Posicionamento visual nativo (`PDFKit`):**
+  - Tela inicial com *drag & drop* para abrir PDFs.
+  - Quadro de assinatura **arrastável e redimensionável pelos 4 cantos** diretamente sobre qualquer página, além de atalhos rápidos (`Inf. Centro`, `Inf. Direita`, `Centro`) e ajuste fino `X / Y / Largura / Altura`.
+  - Suporte opcional a **logo personalizado (PNG/JPG com transparência)** com miniatura, texto adicional, motivo, local e borda configurável.
   - Assinatura em background com contador regressivo de **40 segundos** (tempo limite da aprovação por push/PIN no celular) e atalhos pós-assinatura para abrir no **Finder** ou no **Preview**.
-  - Menu nativo **Sobre o SerproID PDF Signer** com informações da **Ideal Opposite** ([idealopposite.com](https://idealopposite.com)).
 - **Modo de Teste integrado (`--test-mode` / `make test-mode`):** gera um PDF de demonstração de 2 páginas e um certificado RSA-2048 efêmero local para testar posicionamento, logo e fluxo completo de assinatura instantaneamente, sem precisar acionar o celular.
 - **Pronto para Agentes de IA (MCP + CLI JSON + Skill):**
   - Servidor **MCP nativo via `stdio`** (sem dependências extras) com 7 ferramentas: inspeção de PDF, renderização de prévia visual em PNG/PDF *sem* disparar pedido de PIN, assinatura SerproID e validação offline.
@@ -28,10 +34,10 @@ Desenvolvido por **[Ideal Opposite](https://idealopposite.com)**.
 
 ## Pré-requisitos (macOS)
 
-1. **macOS** (Apple Silicon ou Intel) com [**SerproID Desktop**](https://servicos.serpro.gov.br/serproid/) instalado em `/Applications` e pareado com seu celular (opcional se quiser rodar apenas `make test-mode`).
-2. [**uv**](https://docs.astral.sh/uv/) (recomendado) ou **Python 3.11+**.
+1. **macOS 14+** (Apple Silicon ou Intel) com [**SerproID Desktop**](https://servicos.serpro.gov.br/serproid/) instalado em `/Applications` e pareado com seu celular (opcional para `make test-mode`).
+2. [**uv**](https://docs.astral.sh/uv/) (Python 3.11+) e **Xcode Command Line Tools / Xcode** (`swift`).
 
-> **Nota sobre o PIN no celular:** ao assinar com o SerproID real, a biblioteca `libneoidp11.dylib` envia uma notificação para o aplicativo **SerproID** no seu telefone e aguarda cerca de **40 segundos** pela confirmação do PIN. Deixe o celular por perto antes de clicar em **Assinar com SerproID PDF Signer**.
+> **Nota sobre o PIN no celular:** ao assinar com o SerproID real, a biblioteca `libneoidp11.dylib` envia uma notificação para o aplicativo **SerproID** no seu telefone e aguarda cerca de **40 segundos** pela confirmação do PIN. Deixe o celular por perto antes de clicar em **Assinar PDF com SerproID**.
 
 ---
 
@@ -46,20 +52,14 @@ Comandos prontos via `make`:
 
 | Comando | O que faz |
 | --- | --- |
-| `make run` | Abre o **SerproID PDF Signer** com seu certificado SerproID real |
-| `make test-mode` | Abre em **Modo de Teste** (PDF de exemplo + certificado efêmero local) |
-| `make test` | Executa toda a suíte de testes automatizados (`pytest`) |
-| `make icon` | Gera `icon.png` (1024×1024) e `AppIcon.icns` para macOS |
-| `make build` | Gera pacote Python (`wheel`/`sdist`) e o aplicativo `dist/SerproID PDF Signer.app` |
+| `make run` | Compila e abre o **SerproID PDF Signer** (SwiftUI) com seu certificado SerproID real |
+| `make test-mode` | Abre o app SwiftUI em **Modo de Teste** (PDF exemplo + certificado efêmero local) |
+| `make test` | Executa testes Python (`pytest`) e compila o pacote SwiftUI (`swift build`) |
+| `make icon` | Gera `icon.png` (1024×1024) e `AppIcon.icns` via AppKit/CoreGraphics |
+| `make build` | Gera `dist/SerproID PDF Signer.app` (binário SwiftUI + helper Python empacotado) |
 | `make dmg` | Empacota o `.app` em `dist/SerproID-PDF-Signer-macOS.dmg` |
 | `make mcp` | Inicia o servidor MCP em `stdio` para agentes de IA |
-| `make clean` | Limpa pastas `build/`, `dist/` e caches |
-
-Você também pode abrir clicando duas vezes em [`scripts/run-mac.command`](scripts/run-mac.command) no Finder ou passando um PDF diretamente:
-
-```bash
-uv run serproid-pdf-signer /caminho/para/documento.pdf
-```
+| `make clean` | Limpa pastas `build/`, `dist/`, `macos/.build` e caches |
 
 ---
 

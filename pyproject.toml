@@ -26,7 +26,6 @@ classifiers = [
     "Topic :: Security :: Cryptography",
 ]
 dependencies = [
-    "PySide6-Essentials>=6.7",
     "pypdfium2>=4.30",
     "pyhanko>=0.25",
     "python-pkcs11>=0.7",

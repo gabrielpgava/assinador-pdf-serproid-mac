@@ -7,21 +7,21 @@ cd "$REPO_DIR"
 
 APP_NAME="SerproID PDF Signer"
 BUNDLE_ID="com.idealopposite.serproid-pdf-signer"
-ICON_FILE="src/serproid_pdf_signer/assets/AppIcon.icns"
+ICON_ICNS="src/serproid_pdf_signer/assets/AppIcon.icns"
+ICON_PNG="src/serproid_pdf_signer/assets/icon.png"
 
-if [ ! -f "$ICON_FILE" ]; then
-    QT_QPA_PLATFORM=offscreen uv run python scripts/generate_icon.py
+if [ ! -f "$ICON_ICNS" ] || [ ! -f "$ICON_PNG" ]; then
+    swift scripts/generate_icon.swift
 fi
 
+# 1. Compilar motor Python leve (sem Qt/PySide6)
 uv run --extra build pyinstaller \
     --noconfirm \
     --clean \
-    --windowed \
+    --console \
+    --onedir \
     --specpath build \
-    --name "$APP_NAME" \
-    --icon "$REPO_DIR/$ICON_FILE" \
-    --osx-bundle-identifier "$BUNDLE_ID" \
-    --add-data "$REPO_DIR/src/serproid_pdf_signer/assets:serproid_pdf_signer/assets" \
+    --name "serproid-engine" \
     --collect-submodules pyhanko \
     --collect-data pyhanko \
     --collect-submodules pyhanko_certvalidator \
@@ -29,28 +29,88 @@ uv run --extra build pyinstaller \
     --collect-submodules pkcs11 \
     "$REPO_DIR/scripts/entrypoint_mac.py"
 
-PLIST="dist/${APP_NAME}.app/Contents/Info.plist"
-if [ -f "$PLIST" ] && [ -x /usr/libexec/PlistBuddy ]; then
-    /usr/libexec/PlistBuddy -c "Delete :CFBundleDisplayName" "$PLIST" >/dev/null 2>&1 || true
-    /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string ${APP_NAME}" "$PLIST"
-    /usr/libexec/PlistBuddy -c "Delete :CFBundleShortVersionString" "$PLIST" >/dev/null 2>&1 || true
-    /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string 0.1.0" "$PLIST"
-    /usr/libexec/PlistBuddy -c "Delete :CFBundleVersion" "$PLIST" >/dev/null 2>&1 || true
-    /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string 0.1.0" "$PLIST"
-    /usr/libexec/PlistBuddy -c "Delete :NSHumanReadableCopyright" "$PLIST" >/dev/null 2>&1 || true
-    /usr/libexec/PlistBuddy -c "Add :NSHumanReadableCopyright string Copyright © 2026 Ideal Opposite" "$PLIST"
-    /usr/libexec/PlistBuddy -c "Delete :NSHighResolutionCapable" "$PLIST" >/dev/null 2>&1 || true
-    /usr/libexec/PlistBuddy -c "Add :NSHighResolutionCapable bool true" "$PLIST"
-    /usr/libexec/PlistBuddy -c "Delete :CFBundleDocumentTypes" "$PLIST" >/dev/null 2>&1 || true
-    /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes array" "$PLIST"
-    /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:0 dict" "$PLIST"
-    /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:0:CFBundleTypeName string PDF Document" "$PLIST"
-    /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:0:CFBundleTypeRole string Editor" "$PLIST"
-    /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:0:LSHandlerRank string Alternate" "$PLIST"
-    /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes array" "$PLIST"
-    /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes:0 string com.adobe.pdf" "$PLIST"
-    /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions array" "$PLIST"
-    /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions:0 string pdf" "$PLIST"
+# 2. Compilar interface nativa SwiftUI + PDFKit em Release
+pushd "$REPO_DIR/macos" >/dev/null
+swift build -c release
+SWIFT_BIN_DIR="$(swift build -c release --show-bin-path)"
+popd >/dev/null
+
+SWIFT_BIN="${SWIFT_BIN_DIR}/SerproIDPDFSigner"
+if [ ! -x "$SWIFT_BIN" ]; then
+    echo "Erro: binário SwiftUI não encontrado em $SWIFT_BIN" >&2
+    exit 1
 fi
 
-echo "Bundle macOS gerado em: dist/${APP_NAME}.app"
+# 3. Montar bundle .app nativo
+APP_DIR="$REPO_DIR/dist/${APP_NAME}.app"
+rm -rf "$APP_DIR"
+mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
+
+cp "$SWIFT_BIN" "$APP_DIR/Contents/MacOS/$APP_NAME"
+chmod +x "$APP_DIR/Contents/MacOS/$APP_NAME"
+cp -R "$REPO_DIR/dist/serproid-engine" "$APP_DIR/Contents/Resources/serproid-engine"
+cp "$REPO_DIR/$ICON_ICNS" "$APP_DIR/Contents/Resources/AppIcon.icns"
+cp "$REPO_DIR/$ICON_PNG" "$APP_DIR/Contents/Resources/icon.png"
+
+cat > "$APP_DIR/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>pt_BR</string>
+    <key>CFBundleDisplayName</key>
+    <string>${APP_NAME}</string>
+    <key>CFBundleExecutable</key>
+    <string>${APP_NAME}</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon.icns</string>
+    <key>CFBundleIdentifier</key>
+    <string>${BUNDLE_ID}</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>${APP_NAME}</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>0.1.0</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright © 2026 Ideal Opposite</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>PDF Document</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>com.adobe.pdf</string>
+            </array>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>pdf</string>
+            </array>
+        </dict>
+    </array>
+</dict>
+</plist>
+EOF
+
+# 4. Assinatura ad-hoc local bottom-up
+find "$APP_DIR/Contents/Resources/serproid-engine" -type f \( -name "*.dylib" -o -name "*.so" -o -perm -111 \) -print0 | \
+    xargs -0 -I{} codesign --force --sign - "{}"
+codesign --force --sign - "$APP_DIR/Contents/MacOS/$APP_NAME"
+codesign --force --sign - "$APP_DIR"
+codesign --verify --strict "$APP_DIR"
+
+echo "Bundle nativo SwiftUI gerado em: dist/${APP_NAME}.app"

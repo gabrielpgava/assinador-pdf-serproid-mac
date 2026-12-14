@@ -6,25 +6,29 @@ DMG_NAME := SerproID-PDF-Signer-macOS.dmg
 .PHONY: help sync run test test-mode icon build dmg mcp clean
 
 help: ## Mostra os comandos disponíveis
-	@echo "$(APP_NAME) — Comandos do Makefile (macOS)"
+	@echo "$(APP_NAME) — Comandos do Makefile (macOS SwiftUI + Motor Python)"
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  make %-12s %s\n", $$1, $$2}'
 
-sync: ## Sincroniza ambiente e dependências com uv
+sync: ## Sincroniza ambiente Python com uv e compila o pacote SwiftUI
 	uv sync --extra dev --extra build
+	cd macos && swift build
 
-run: ## Executa o aplicativo macOS com certificado SerproID real
-	uv run serproid-pdf-signer
+run: ## Compila e abre o aplicativo nativo SwiftUI com SerproID real
+	cd macos && swift build
+	SERPROID_REPO_ROOT="$(CURDIR)" "$$(cd macos && swift build --show-bin-path)/SerproIDPDFSigner"
 
-test-mode: ## Abre o aplicativo em Modo de Teste (PDF exemplo + certificado efêmero)
-	uv run serproid-pdf-signer --test-mode
+test-mode: ## Abre o aplicativo nativo SwiftUI em Modo de Teste (PDF exemplo + cert efêmero)
+	cd macos && swift build
+	SERPROID_REPO_ROOT="$(CURDIR)" "$$(cd macos && swift build --show-bin-path)/SerproIDPDFSigner" --test-mode
 
-test: ## Executa a suíte de testes automatizados (pytest)
+test: ## Executa a suíte Python (pytest) e verifica compilação SwiftUI
 	uv run --extra dev pytest -v
+	cd macos && swift build
 
-icon: ## Gera o ícone macOS (icon.png e AppIcon.icns)
-	QT_QPA_PLATFORM=offscreen uv run python scripts/generate_icon.py
+icon: ## Gera o ícone macOS (icon.png e AppIcon.icns) via AppKit/CoreGraphics
+	swift scripts/generate_icon.swift
 
-build: icon ## Gera pacote Python (wheel/sdist) e bundle macOS (.app) em dist/
+build: icon ## Gera pacote Python (wheel/sdist) e o bundle nativo macOS (.app) em dist/
 	uv build
 	./scripts/build_macos_app.sh
 
@@ -36,4 +40,4 @@ mcp: ## Inicia o servidor MCP JSON-RPC em stdio para agentes de IA
 	uv run serproid-pdf-signer mcp
 
 clean: ## Remove artefatos temporários de build e cache
-	rm -rf build dist *.egg-info .pytest_cache src/*.egg-info
+	rm -rf build dist *.egg-info .pytest_cache src/*.egg-info macos/.build

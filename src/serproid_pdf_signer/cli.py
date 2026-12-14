@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -20,10 +22,22 @@ from serproid_pdf_signer.signer import (
     SignatureBox,
     SignatureConfig,
     sign_pdf_with_serproid,
+    sign_pdf_with_signer,
     validate_signed_pdf,
 )
+from serproid_pdf_signer.test_mode import create_ephemeral_test_identity, create_sample_pdf
 
-SUBCOMMANDS = {"gui", "mcp", "certs", "inspect", "preview", "sign", "validate"}
+SUBCOMMANDS = {
+    "gui",
+    "mcp",
+    "certs",
+    "inspect",
+    "preview",
+    "sign",
+    "validate",
+    "test-sample",
+    "test-sign",
+}
 
 
 def _parse_box(raw: str | None, page: int, page_w: float, page_h: float) -> SignatureBox:
@@ -58,24 +72,52 @@ def _print_output(data: Any, as_json: bool) -> None:
         print(data)
 
 
+def _launch_native_gui(initial_pdf: str | None = None, *, test_mode: bool = False) -> int:
+    """Abre a interface nativa macOS em SwiftUI (SerproID PDF Signer)."""
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    candidates = [
+        repo_root / "dist" / f"{APP_NAME}.app" / "Contents" / "MacOS" / APP_NAME,
+        Path(f"/Applications/{APP_NAME}.app/Contents/MacOS/{APP_NAME}"),
+        repo_root / "macos" / ".build" / "release" / "SerproIDPDFSigner",
+        repo_root / "macos" / ".build" / "debug" / "SerproIDPDFSigner",
+    ]
+    exe = next((p for p in candidates if p.is_file()), None)
+    if exe is None:
+        print(
+            f"Interface nativa SwiftUI não compilada ainda. "
+            f"Execute 'make run' (ou 'make build') na pasta {repo_root}.",
+            file=sys.stderr,
+        )
+        return 1
+
+    cmd = [str(exe)]
+    if test_mode:
+        cmd.append("--test-mode")
+    if initial_pdf:
+        cmd.append(str(Path(initial_pdf).expanduser().resolve()))
+
+    subprocess.Popen(cmd, start_new_session=True)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=APP_SLUG,
         description=(
-            f"{APP_NAME} — Assinador de PDFs para macOS com certificado em nuvem SerproID "
-            f"(GUI, CLI JSON e servidor MCP). Desenvolvido por {DEVELOPER_NAME} ({DEVELOPER_URL})."
+            f"{APP_NAME} — Motor PKCS#11 / PAdES-B, CLI JSON, servidor MCP e launcher SwiftUI para macOS. "
+            f"Desenvolvido por {DEVELOPER_NAME} ({DEVELOPER_URL})."
         ),
     )
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
     parser.add_argument(
         "--test-mode",
         action="store_true",
-        help="Abre a interface em Modo de Teste (PDF e certificado local efêmero, sem SerproID).",
+        help="Abre a interface nativa em Modo de Teste (PDF e certificado local efêmero, sem SerproID).",
     )
     sub = parser.add_subparsers(dest="command")
 
     # gui
-    p_gui = sub.add_parser("gui", help=f"Abre a interface gráfica macOS do {APP_NAME}.")
+    p_gui = sub.add_parser("gui", help=f"Abre a interface nativa SwiftUI do {APP_NAME}.")
     p_gui.add_argument("pdf", nargs="?", help="PDF opcional para abrir imediatamente.")
     p_gui.add_argument(
         "--test-mode",
@@ -131,6 +173,26 @@ def build_parser() -> argparse.ArgumentParser:
     p_sign.add_argument("--no-chain", action="store_true", help="Não embutir cadeia ICP-Brasil.")
     p_sign.add_argument("--json", action="store_true", help="Saída estruturada em JSON.")
 
+    # test-sample
+    p_tsample = sub.add_parser("test-sample", help="Gera PDF de demonstração para o Modo de Teste.")
+    p_tsample.add_argument("--out", required=True, help="Caminho do PDF de exemplo.")
+    p_tsample.add_argument("--json", action="store_true", help="Saída estruturada em JSON.")
+
+    # test-sign
+    p_tsign = sub.add_parser("test-sign", help="Assina um PDF com certificado RSA efêmero local (Modo de Teste).")
+    p_tsign.add_argument("pdf", help="PDF de entrada.")
+    p_tsign.add_argument("-o", "--output", help="PDF de saída (padrão: <nome>_assinado.pdf).")
+    p_tsign.add_argument("--page", default="last", help="Página 0-based ou 'last' (padrão: last).")
+    p_tsign.add_argument("--box", help="Coordenadas PDF x0,y0,x1,y1.")
+    p_tsign.add_argument("--invisible", action="store_true", help="Cria assinatura invisível.")
+    p_tsign.add_argument("--logo", help="Caminho opcional de logo PNG/JPG.")
+    p_tsign.add_argument("--reason", default="Assinatura digital ICP-Brasil (SerproID)", help="Motivo.")
+    p_tsign.add_argument("--location", default="", help="Local.")
+    p_tsign.add_argument("--signer-name", help="Nome de exibição customizado.")
+    p_tsign.add_argument("--extra-line", default="Certificado ICP-Brasil (SerproID)", help="Linha extra.")
+    p_tsign.add_argument("--no-border", action="store_true", help="Oculta borda do carimbo.")
+    p_tsign.add_argument("--json", action="store_true", help="Saída estruturada em JSON.")
+
     # validate
     p_val = sub.add_parser("validate", help="Valida offline a assinatura de um PDF.")
     p_val.add_argument("pdf", help="Caminho do PDF assinado.")
@@ -139,38 +201,42 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _sign_result_payload(res) -> dict[str, Any]:
+    return {
+        "output_path": str(res.output_path),
+        "field_name": res.field_name,
+        "signer_cn": res.signer_cn,
+        "validation": {
+            "intact": res.validation.intact,
+            "valid": res.validation.valid,
+            "trusted": res.validation.trusted,
+            "bottom_line": res.validation.bottom_line,
+        }
+        if res.validation
+        else None,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     raw_args = list(sys.argv[1:] if argv is None else argv)
 
-    # Atalhos amigáveis: `serproid-pdf-signer`, `serproid-pdf-signer --test-mode`,
-    # ou `serproid-pdf-signer documento.pdf`
     if not raw_args:
-        from serproid_pdf_signer.app import run_gui
-
-        return run_gui()
+        return _launch_native_gui()
     if raw_args == ["--test-mode"]:
-        from serproid_pdf_signer.app import run_gui
-
-        return run_gui(test_mode=True)
+        return _launch_native_gui(test_mode=True)
     if not raw_args[0].startswith("-") and raw_args[0] not in SUBCOMMANDS:
-        from serproid_pdf_signer.app import run_gui
-
         test_mode = "--test-mode" in raw_args[1:]
-        return run_gui(initial_pdf=raw_args[0], test_mode=test_mode)
+        return _launch_native_gui(initial_pdf=raw_args[0], test_mode=test_mode)
 
     parser = build_parser()
     args = parser.parse_args(raw_args)
 
     if args.command is None:
-        from serproid_pdf_signer.app import run_gui
-
-        return run_gui(test_mode=bool(args.test_mode))
+        return _launch_native_gui(test_mode=bool(args.test_mode))
 
     try:
         if args.command == "gui":
-            from serproid_pdf_signer.app import run_gui
-
-            return run_gui(initial_pdf=args.pdf, test_mode=bool(args.test_mode))
+            return _launch_native_gui(initial_pdf=args.pdf, test_mode=bool(args.test_mode))
 
         if args.command == "mcp":
             roots = [Path(r) for r in args.allowed_root] if args.allowed_root else None
@@ -287,20 +353,51 @@ def main(argv: list[str] | None = None) -> int:
                     print(msg, file=sys.stderr, flush=True)
 
             res = sign_pdf_with_serproid(src, out, cfg, progress_callback=_progress)
-            payload = {
-                "output_path": str(res.output_path),
-                "field_name": res.field_name,
-                "signer_cn": res.signer_cn,
-                "validation": {
-                    "intact": res.validation.intact,
-                    "valid": res.validation.valid,
-                    "trusted": res.validation.trusted,
-                    "bottom_line": res.validation.bottom_line,
-                }
-                if res.validation
-                else None,
-            }
-            _print_output(payload, args.json)
+            _print_output(_sign_result_payload(res), args.json)
+            return 0
+
+        if args.command == "test-sample":
+            out = create_sample_pdf(Path(args.out).expanduser().resolve())
+            _print_output({"sample_pdf": str(out)}, args.json)
+            return 0
+
+        if args.command == "test-sign":
+            src = Path(args.pdf).expanduser().resolve()
+            out = (
+                Path(args.output).expanduser().resolve()
+                if args.output
+                else src.with_name(f"{src.stem}_assinado.pdf")
+            )
+            visible = not args.invisible
+            box = None
+            if visible:
+                inspection = inspect_pdf(src)
+                page_idx = _resolve_page(args.page, inspection.page_count)
+                pinfo = inspection.pages[page_idx]
+                box = _parse_box(args.box, page_idx, pinfo.width_pt, pinfo.height_pt)
+
+            cfg = SignatureConfig(
+                visible=visible,
+                box=box,
+                logo_path=args.logo,
+                reason=args.reason,
+                location=args.location,
+                signer_display_name=args.signer_name,
+                extra_line=args.extra_line,
+                show_border=not args.no_border,
+                embed_chain=False,
+            )
+            with tempfile.TemporaryDirectory(prefix="serproid-test-sign-") as td:
+                signer, cert_pem, _, default_cn = create_ephemeral_test_identity(Path(td))
+                res = sign_pdf_with_signer(
+                    input_path=src,
+                    output_path=out,
+                    pdf_signer_obj=signer,
+                    config=cfg,
+                    signer_cn=args.signer_name or default_cn,
+                    chain_files=[cert_pem],
+                )
+            _print_output(_sign_result_payload(res), args.json)
             return 0
 
         if args.command == "validate":

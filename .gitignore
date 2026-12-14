@@ -35,6 +35,8 @@ ENV/
 .AppleDouble
 .LSOverride
 ._*
+macos/.build/
+macos/.swiftpm/
 
 # Signed / test PDFs
 *.pdf
