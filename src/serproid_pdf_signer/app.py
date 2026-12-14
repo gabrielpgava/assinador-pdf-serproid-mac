@@ -622,18 +622,6 @@ class MainWindow(QMainWindow):
         self.btn_sign.clicked.connect(self._start_signing)
         right_layout.addWidget(self.btn_sign)
 
-        footer_row = QHBoxLayout()
-        lbl_dev = QLabel(
-            f'<span style="color:#64748b; font-size:11px;">{DEVELOPER_NAME} • '
-            f'<a href="{DEVELOPER_URL}">idealopposite.com</a></span>'
-        )
-        lbl_dev.setOpenExternalLinks(True)
-        btn_about = QPushButton("Sobre")
-        btn_about.clicked.connect(self._show_about)
-        footer_row.addWidget(lbl_dev, stretch=1)
-        footer_row.addWidget(btn_about)
-        right_layout.addLayout(footer_row)
-
         splitter.addWidget(right_panel)
         splitter.setCollapsible(0, False)
         splitter.setCollapsible(1, False)
