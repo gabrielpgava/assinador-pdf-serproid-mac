@@ -10,7 +10,7 @@ readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
 authors = [
-    { name = "Gabriel P Gava" },
+    { name = "Ideal Opposite", email = "" },
 ]
 keywords = ["macos", "pdf", "digital-signature", "serproid", "icp-brasil", "pkcs11", "pades"]
 classifiers = [
@@ -37,12 +37,15 @@ dependencies = [
 dev = [
     "pytest>=8.0",
 ]
+build = [
+    "pyinstaller>=6.10",
+]
 
 [project.scripts]
 serproid-pdf-signer = "serproid_pdf_signer.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/gabrielpgava/serproid-pdf-signer-mac"
+Homepage = "https://idealopposite.com"
 Repository = "https://github.com/gabrielpgava/serproid-pdf-signer-mac"
 
 [tool.hatch.build.targets.wheel]
@@ -51,3 +54,6 @@ packages = ["src/serproid_pdf_signer"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "."]
+filterwarnings = [
+    "ignore:.*DSA is deprecated.*::pyhanko\\.sign\\.signers\\.pdf_cms",
+]

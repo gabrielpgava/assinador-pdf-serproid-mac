@@ -16,7 +16,8 @@ def test_mcp_initialize_and_tools_list():
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}}
     )
     assert init_resp is not None
-    assert init_resp["result"]["serverInfo"]["name"] == "serproid-pdf-signer-mac"
+    assert init_resp["result"]["serverInfo"]["name"] == "serproid-pdf-signer"
+    assert init_resp["result"]["serverInfo"]["title"] == "SerproID PDF Signer"
 
     list_resp = server.handle_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     assert list_resp is not None

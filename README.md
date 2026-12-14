@@ -1,21 +1,24 @@
-# SerproID PDF Signer para macOS
+# SerproID PDF Signer (macOS)
 
 Aplicativo desktop em Python, CLI estruturada (`--json`) e servidor **MCP (Model Context Protocol)** focados em **macOS** para assinar documentos PDF com certificado digital em nuvem **SerproID** (ICP-Brasil / e-CPF / e-CNPJ via PKCS#11).
 
-> **Por que este aplicativo existe?**
-> No macOS, o **SerproID Desktop** não instala o certificado no Keychain nem registra um driver CryptoTokenKit — ele expõe o token exclusivamente pela biblioteca PKCS#11 `libneoidp11.dylib`. Por isso, aplicativos que leem apenas o Keychain do macOS não enxergam o certificado SerproID. Este projeto conversa diretamente com a `libneoidp11.dylib` e gera assinaturas **PAdES-B (`ETSI.CAdES.detached`)** com a cadeia ICP-Brasil embutida.
+Desenvolvido por **[Ideal Opposite](https://idealopposite.com)**.
+
+> **Por que o SerproID PDF Signer existe?**
+> No macOS, o **SerproID Desktop** não instala o certificado no Keychain nem registra um driver CryptoTokenKit — ele expõe o token exclusivamente pela biblioteca PKCS#11 `libneoidp11.dylib`. Por isso, aplicativos que leem apenas o Keychain do macOS não enxergam o certificado SerproID. O **SerproID PDF Signer** conversa diretamente com a `libneoidp11.dylib` e gera assinaturas **PAdES-B (`ETSI.CAdES.detached`)** com a cadeia ICP-Brasil embutida.
 
 ---
 
 ## Principais recursos
 
 - **Focado em macOS (Apple Silicon & Intel):** descoberta automática da `libneoidp11.dylib` em `/Applications/SerproID Desktop.app` (ou `NeoID Desktop.app`) e carregamento automático das cadeias ICP-Brasil instaladas junto ao app.
-- **Posicionamento visual interativo (GUI PySide6):**
-  - Visualize qualquer página do PDF em alta resolução (`pypdfium2`).
-  - Arraste o quadro de assinatura e redimensione pelos 4 cantos diretamente sobre a página, ou ajuste `Página`, `X`, `Y`, `Largura` e `Altura` em pontos PDF com sincronização em tempo real.
-  - Suporte opcional a **logo personalizado (PNG/JPG com transparência)** à esquerda do carimbo, além de texto adicional, motivo, local e opção de ocultar/exibir borda.
-  - Assinatura executada em background com contador regressivo de **40 segundos** (tempo limite da aprovação por push/PIN no celular pelo SerproID).
-  - Atalhos pós-assinatura para abrir no **Finder** ou no **Preview/Visualização**.
+- **Experiência macOS polida (GUI PySide6):**
+  - Tela inicial com área de arrastar e soltar (drag & drop) e renderização em alta definição (`pypdfium2`).
+  - Quadro de assinatura **arrastável e redimensionável pelos 4 cantos** diretamente sobre qualquer página, além de atalhos rápidos de posição (`Inf. Centro`, `Inf. Direita`, `Centro`) e ajuste fino `X / Y / Largura / Altura`.
+  - Suporte opcional a **logo personalizado (PNG/JPG com transparência)** com miniatura em tempo real, texto adicional, motivo, local e borda configurável.
+  - Assinatura em background com contador regressivo de **40 segundos** (tempo limite da aprovação por push/PIN no celular) e atalhos pós-assinatura para abrir no **Finder** ou no **Preview**.
+  - Menu nativo **Sobre o SerproID PDF Signer** com informações da **Ideal Opposite** ([idealopposite.com](https://idealopposite.com)).
+- **Modo de Teste integrado (`--test-mode` / `make test-mode`):** gera um PDF de demonstração de 2 páginas e um certificado RSA-2048 efêmero local para testar posicionamento, logo e fluxo completo de assinatura instantaneamente, sem precisar acionar o celular.
 - **Pronto para Agentes de IA (MCP + CLI JSON + Skill):**
   - Servidor **MCP nativo via `stdio`** (sem dependências extras) com 7 ferramentas: inspeção de PDF, renderização de prévia visual em PNG/PDF *sem* disparar pedido de PIN, assinatura SerproID e validação offline.
   - CLI completa com saída `--json` e guia de uso em [`skills/serproid-pdf-signer/SKILL.md`](skills/serproid-pdf-signer/SKILL.md).
@@ -25,30 +28,42 @@ Aplicativo desktop em Python, CLI estruturada (`--json`) e servidor **MCP (Model
 
 ## Pré-requisitos (macOS)
 
-1. **macOS** (Apple Silicon ou Intel) com [**SerproID Desktop**](https://servicos.serpro.gov.br/serproid/) instalado em `/Applications` e pareado com seu celular.
+1. **macOS** (Apple Silicon ou Intel) com [**SerproID Desktop**](https://servicos.serpro.gov.br/serproid/) instalado em `/Applications` e pareado com seu celular (opcional se quiser rodar apenas `make test-mode`).
 2. [**uv**](https://docs.astral.sh/uv/) (recomendado) ou **Python 3.11+**.
 
-> **Nota sobre o PIN no celular:** ao assinar com o SerproID, a biblioteca `libneoidp11.dylib` envia uma notificação para o aplicativo **SerproID** no seu telefone e aguarda cerca de **40 segundos** pela confirmação do PIN. Deixe o celular por perto antes de clicar em **Assinar PDF com SerproID**.
+> **Nota sobre o PIN no celular:** ao assinar com o SerproID real, a biblioteca `libneoidp11.dylib` envia uma notificação para o aplicativo **SerproID** no seu telefone e aguarda cerca de **40 segundos** pela confirmação do PIN. Deixe o celular por perto antes de clicar em **Assinar com SerproID PDF Signer**.
 
 ---
 
-## Como executar no macOS
-
-### 1. Interface Gráfica (GUI)
+## Como executar e compilar (Makefile)
 
 ```bash
 git clone https://github.com/gabrielpgava/serproid-pdf-signer-mac.git
 cd serproid-pdf-signer-mac
-uv run serproid-pdf-signer
 ```
 
-Ou clique duas vezes no atalho [`scripts/run-mac.command`](scripts/run-mac.command) no Finder, ou passe um PDF diretamente:
+Comandos prontos via `make`:
+
+| Comando | O que faz |
+| --- | --- |
+| `make run` | Abre o **SerproID PDF Signer** com seu certificado SerproID real |
+| `make test-mode` | Abre em **Modo de Teste** (PDF de exemplo + certificado efêmero local) |
+| `make test` | Executa toda a suíte de testes automatizados (`pytest`) |
+| `make icon` | Gera `icon.png` (1024×1024) e `AppIcon.icns` para macOS |
+| `make build` | Gera pacote Python (`wheel`/`sdist`) e o aplicativo `dist/SerproID PDF Signer.app` |
+| `make dmg` | Empacota o `.app` em `dist/SerproID-PDF-Signer-macOS.dmg` |
+| `make mcp` | Inicia o servidor MCP em `stdio` para agentes de IA |
+| `make clean` | Limpa pastas `build/`, `dist/` e caches |
+
+Você também pode abrir clicando duas vezes em [`scripts/run-mac.command`](scripts/run-mac.command) no Finder ou passando um PDF diretamente:
 
 ```bash
 uv run serproid-pdf-signer /caminho/para/documento.pdf
 ```
 
-### 2. Linha de comando (CLI)
+---
+
+## Linha de comando (CLI)
 
 Listar certificados detectados no SerproID:
 
@@ -96,7 +111,7 @@ uv run serproid-pdf-signer validate documento_assinado.pdf --json
 
 ## Uso por Agentes de IA (MCP e CLI JSON)
 
-O projeto expõe um servidor **MCP (Model Context Protocol)** sobre `stdin`/`stdout` (JSON-RPC 2.0):
+O **SerproID PDF Signer** expõe um servidor **MCP (Model Context Protocol)** sobre `stdin`/`stdout` (JSON-RPC 2.0):
 
 ```bash
 uv run --directory /caminho/para/serproid-pdf-signer-mac serproid-pdf-signer mcp
@@ -155,24 +170,9 @@ Durante o desenvolvimento no macOS, foram tratados comportamentos específicos d
 2. **Consulta de chave privada:** a busca padrão do pyHanko inclui `CKA_SIGN=True`, o que faz a biblioteca do SerproID retornar `CKR_ATTRIBUTE_TYPE_INVALID`. O motor filtra apenas por `CKA_CLASS=CKO_PRIVATE_KEY` + `CKA_ID`.
 3. **Autenticação externa (`PROTECTED_AUTHENTICATION_PATH`):** o slot do SerproID usa PIN externo no app móvel, com fallback seguro na abertura de sessão e tratamento explícito de `CKR_FUNCTION_CANCELED` após o timeout de ~40 segundos.
 
-### Solução de problemas
-
-- **"Biblioteca PKCS#11 não encontrada":** confirme que `/Applications/SerproID Desktop.app` existe. Caso esteja em outro caminho, defina a variável de ambiente `SERPROID_PKCS11_LIB=/caminho/libneoidp11.dylib`.
-- **"A assinatura expirou ou foi cancelada no celular":** abra o aplicativo SerproID no celular antes de assinar e aprove em até 40 segundos.
-- **Módulo com múltiplos certificados ou token sem chave privada:** clique em **Atualizar** ou execute `serproid-pdf-signer certs --json` para inspecionar o `cert_id_hex`.
-
 ---
 
-## Desenvolvimento e testes
+## Desenvolvedora e Licença
 
-```bash
-uv run --extra dev pytest -v
-```
-
-Os testes cobrem conversão/clamping de coordenadas, assinatura PAdES-B offline com chave RSA efêmera (com logo RGBA transparente, sem logo, invisível e múltiplas assinaturas), descoberta PKCS#11 e todas as ferramentas do servidor MCP incluindo `--allowed-root`.
-
----
-
-## Licença
-
-Este projeto é distribuído sob a **PolyForm Shield License 1.0.0** (<https://polyformproject.org/licenses/shield/1.0.0>). Consulte o arquivo [`LICENSE`](LICENSE) para os termos completos.
+- **Desenvolvido por:** [Ideal Opposite](https://idealopposite.com)
+- **Licença:** **PolyForm Shield License 1.0.0** (<https://polyformproject.org/licenses/shield/1.0.0>). Consulte o arquivo [`LICENSE`](LICENSE) para os termos completos.

@@ -8,6 +8,7 @@ from typing import Any
 
 from serproid_pdf_signer import __version__
 from serproid_pdf_signer.mcp_server import run_mcp_stdio
+from serproid_pdf_signer.metadata import APP_NAME, APP_SLUG, DEVELOPER_NAME, DEVELOPER_URL
 from serproid_pdf_signer.pdf_tools import (
     check_environment,
     create_preview_pdf,
@@ -59,21 +60,31 @@ def _print_output(data: Any, as_json: bool) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="serproid-pdf-signer",
+        prog=APP_SLUG,
         description=(
-            "Assinador de PDFs para macOS usando certificado em nuvem SerproID "
-            "(GUI interativa, CLI JSON e servidor MCP para agentes de IA)."
+            f"{APP_NAME} — Assinador de PDFs para macOS com certificado em nuvem SerproID "
+            f"(GUI, CLI JSON e servidor MCP). Desenvolvido por {DEVELOPER_NAME} ({DEVELOPER_URL})."
         ),
     )
-    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
+    parser.add_argument(
+        "--test-mode",
+        action="store_true",
+        help="Abre a interface em Modo de Teste (PDF e certificado local efêmero, sem SerproID).",
+    )
     sub = parser.add_subparsers(dest="command")
 
     # gui
-    p_gui = sub.add_parser("gui", help="Abre a interface gráfica macOS.")
+    p_gui = sub.add_parser("gui", help=f"Abre a interface gráfica macOS do {APP_NAME}.")
     p_gui.add_argument("pdf", nargs="?", help="PDF opcional para abrir imediatamente.")
+    p_gui.add_argument(
+        "--test-mode",
+        action="store_true",
+        help="Inicia em Modo de Teste com PDF de exemplo e certificado efêmero local.",
+    )
 
     # mcp
-    p_mcp = sub.add_parser("mcp", help="Inicia o servidor MCP JSON-RPC em stdio.")
+    p_mcp = sub.add_parser("mcp", help=f"Inicia o servidor MCP JSON-RPC em stdio do {APP_NAME}.")
     p_mcp.add_argument(
         "--allowed-root",
         action="append",
@@ -131,24 +142,35 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     raw_args = list(sys.argv[1:] if argv is None else argv)
 
-    # Atalho amigável: `serproid-pdf-signer` ou `serproid-pdf-signer documento.pdf`
+    # Atalhos amigáveis: `serproid-pdf-signer`, `serproid-pdf-signer --test-mode`,
+    # ou `serproid-pdf-signer documento.pdf`
     if not raw_args:
         from serproid_pdf_signer.app import run_gui
 
         return run_gui()
+    if raw_args == ["--test-mode"]:
+        from serproid_pdf_signer.app import run_gui
+
+        return run_gui(test_mode=True)
     if not raw_args[0].startswith("-") and raw_args[0] not in SUBCOMMANDS:
         from serproid_pdf_signer.app import run_gui
 
-        return run_gui(initial_pdf=raw_args[0])
+        test_mode = "--test-mode" in raw_args[1:]
+        return run_gui(initial_pdf=raw_args[0], test_mode=test_mode)
 
     parser = build_parser()
     args = parser.parse_args(raw_args)
+
+    if args.command is None:
+        from serproid_pdf_signer.app import run_gui
+
+        return run_gui(test_mode=bool(args.test_mode))
 
     try:
         if args.command == "gui":
             from serproid_pdf_signer.app import run_gui
 
-            return run_gui(initial_pdf=args.pdf)
+            return run_gui(initial_pdf=args.pdf, test_mode=bool(args.test_mode))
 
         if args.command == "mcp":
             roots = [Path(r) for r in args.allowed_root] if args.allowed_root else None
@@ -210,7 +232,11 @@ def main(argv: list[str] | None = None) -> int:
                     logo_path=args.logo,
                     show_border=not args.no_border,
                 )
-                payload = {"output_png": str(rendered), "page": page_idx, "box": [box.x0, box.y0, box.x1, box.y1]}
+                payload = {
+                    "output_png": str(rendered),
+                    "page": page_idx,
+                    "box": [box.x0, box.y0, box.x1, box.y1],
+                }
             else:
                 cfg = SignatureConfig(
                     visible=True,
@@ -220,7 +246,11 @@ def main(argv: list[str] | None = None) -> int:
                     show_border=not args.no_border,
                 )
                 created = create_preview_pdf(args.pdf, out_path, cfg, signer_cn=args.signer_name)
-                payload = {"output_pdf": str(created), "page": page_idx, "box": [box.x0, box.y0, box.x1, box.y1]}
+                payload = {
+                    "output_pdf": str(created),
+                    "page": page_idx,
+                    "box": [box.x0, box.y0, box.x1, box.y1],
+                }
             _print_output(payload, args.json)
             return 0
 

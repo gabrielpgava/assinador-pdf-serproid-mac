@@ -6,15 +6,18 @@ from typing import Callable
 
 import pypdfium2 as pdfium
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QImage, QPainter, QPen, QPixmap
+from PySide6.QtGui import QBrush, QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
+    QGraphicsDropShadowEffect,
     QGraphicsObject,
     QGraphicsPixmapItem,
     QGraphicsRectItem,
     QGraphicsScene,
+    QGraphicsTextItem,
     QGraphicsView,
 )
 
+from serproid_pdf_signer.metadata import APP_NAME, asset_path
 from serproid_pdf_signer.signer import SignatureBox
 
 
@@ -181,14 +184,18 @@ class SignatureRectItem(QGraphicsObject):
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
 
         r = self._rect
-        painter.fillRect(r, QColor(255, 255, 255, 228))
+        card = QPainterPath()
+        card.addRoundedRect(r, 4.0, 4.0)
+        bg = QColor(246, 250, 255, 236) if (self._hovered or self._drag_mode) else QColor(255, 255, 255, 228)
+        painter.fillPath(card, bg)
 
         if self._show_border:
-            pen = QPen(QColor(72, 92, 138), 1.4, Qt.PenStyle.SolidLine)
+            border_color = QColor(37, 99, 235) if (self._hovered or self._drag_mode) else QColor(72, 92, 138)
+            pen = QPen(border_color, 1.5, Qt.PenStyle.SolidLine)
         else:
             pen = QPen(QColor(72, 92, 138, 170), 1.1, Qt.PenStyle.DashLine)
         painter.setPen(pen)
-        painter.drawRect(r)
+        painter.drawPath(card)
 
         pad = 6.0 if r.height() < 56 else 8.0
         text_left = r.left() + pad
@@ -239,8 +246,7 @@ class SignatureRectItem(QGraphicsObject):
             "\n".join(lines),
         )
 
-        # Alças nos 4 cantos
-        handle_fill = QColor(45, 108, 223) if self._hovered or self._drag_mode else QColor(72, 92, 138)
+        handle_fill = QColor(37, 99, 235) if self._hovered or self._drag_mode else QColor(72, 92, 138)
         painter.setPen(QPen(QColor(255, 255, 255), 1.0))
         painter.setBrush(QBrush(handle_fill))
         for hrect in self._handles().values():
@@ -254,6 +260,7 @@ class PdfPreviewCanvas(QGraphicsView):
 
     boxChanged = Signal(object)
     pageChanged = Signal(int, int)
+    zoomChanged = Signal(int)
 
     RENDER_SCALE = 2.0
 
@@ -264,7 +271,7 @@ class PdfPreviewCanvas(QGraphicsView):
         self.setRenderHints(
             QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform
         )
-        self.setBackgroundBrush(QColor(46, 48, 54))
+        self.setBackgroundBrush(QColor("#1E222B"))
         self.setDragMode(QGraphicsView.DragMode.NoDrag)
 
         self._doc: pdfium.PdfDocument | None = None
@@ -280,16 +287,67 @@ class PdfPreviewCanvas(QGraphicsView):
         self._sig_item: SignatureRectItem | None = None
         self._sig_visible = True
 
-    def close_document(self) -> None:
-        if self._doc is not None:
-            self._doc.close()
-            self._doc = None
+        self._show_empty_state()
+
+    def _show_empty_state(self) -> None:
         self._scene.clear()
         self._page_bg_item = None
         self._page_pixmap_item = None
         self._sig_item = None
+        self.resetTransform()
+
+        card_w, card_h = 440.0, 250.0
+        self._scene.setSceneRect(0.0, 0.0, card_w, card_h)
+        card = self._scene.addRect(
+            0.0,
+            0.0,
+            card_w,
+            card_h,
+            QPen(QColor("#3B4254"), 1.5, Qt.PenStyle.DashLine),
+            QBrush(QColor("#262B36")),
+        )
+        card.setZValue(1.0)
+
+        icon_file = asset_path("icon.png")
+        y_cursor = 26.0
+        if icon_file.is_file():
+            pix = QPixmap(str(icon_file)).scaled(
+                64,
+                64,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            icon_item = self._scene.addPixmap(pix)
+            icon_item.setPos((card_w - pix.width()) / 2.0, y_cursor)
+            icon_item.setZValue(2.0)
+            y_cursor += 78.0
+
+        title = QGraphicsTextItem("Arraste um PDF para cá")
+        title.setDefaultTextColor(QColor("#F8FAFC"))
+        title.setFont(QFont("Helvetica", 15, QFont.Weight.Bold))
+        title_w = title.boundingRect().width()
+        title.setPos((card_w - title_w) / 2.0, y_cursor)
+        title.setZValue(2.0)
+        self._scene.addItem(title)
+
+        sub = QGraphicsTextItem(
+            f"ou clique em Abrir PDF (⌘O) para posicionar sua assinatura no {APP_NAME}"
+        )
+        sub.setDefaultTextColor(QColor("#CBD5E1"))
+        sub.setFont(QFont("Helvetica", 11))
+        sub.setTextWidth(card_w - 48.0)
+        sub_w = sub.boundingRect().width()
+        sub.setPos((card_w - sub_w) / 2.0, y_cursor + 34.0)
+        sub.setZValue(2.0)
+        self._scene.addItem(sub)
+
+    def close_document(self) -> None:
+        if self._doc is not None:
+            self._doc.close()
+            self._doc = None
         self._page_count = 0
         self._current_page = 0
+        self._show_empty_state()
 
     def page_count(self) -> int:
         return self._page_count
@@ -301,20 +359,30 @@ class PdfPreviewCanvas(QGraphicsView):
         return self._page_width_pt, self._page_height_pt
 
     def load_pdf(self, pdf_path: str | Path, initial_page: int = -1) -> None:
-        self.close_document()
+        if self._doc is not None:
+            self._doc.close()
+            self._doc = None
         doc = pdfium.PdfDocument(str(pdf_path))
         self._doc = doc
         self._page_count = len(doc)
         if self._page_count == 0:
             raise ValueError("O arquivo PDF não possui páginas.")
-        target = self._page_count - 1 if initial_page < 0 else max(0, min(initial_page, self._page_count - 1))
+        target = (
+            self._page_count - 1
+            if initial_page < 0
+            else max(0, min(initial_page, self._page_count - 1))
+        )
         self.set_page(target, reset_box=True)
 
     def set_page(self, page_index: int, *, reset_box: bool = False) -> None:
         if self._doc is None or self._page_count == 0:
             return
         idx = max(0, min(page_index, self._page_count - 1))
-        prev_box = self.get_signature_box() if (self._sig_item is not None and not reset_box) else None
+        prev_box = (
+            self.get_signature_box()
+            if (self._sig_item is not None and not reset_box)
+            else None
+        )
 
         self._current_page = idx
         page = self._doc[idx]
@@ -340,9 +408,15 @@ class PdfPreviewCanvas(QGraphicsView):
             0.0,
             self._page_width_pt,
             self._page_height_pt,
-            QPen(QColor(25, 25, 28), 1.0),
-            QBrush(QColor(255, 255, 255)),
+            QPen(QColor("#111318"), 0.8),
+            QBrush(QColor("#FFFFFF")),
         )
+        shadow = QGraphicsDropShadowEffect()
+        shadow.setBlurRadius(22.0)
+        shadow.setOffset(0.0, 6.0)
+        shadow.setColor(QColor(0, 0, 0, 125))
+        self._page_bg_item.setGraphicsEffect(shadow)
+
         self._page_pixmap_item = self._scene.addPixmap(pixmap)
         self._page_pixmap_item.setScale(1.0 / self.RENDER_SCALE)
         self._page_pixmap_item.setZValue(1.0)
@@ -355,7 +429,9 @@ class PdfPreviewCanvas(QGraphicsView):
         self._scene.addItem(self._sig_item)
         self._sig_item.setVisible(self._sig_visible)
 
-        self._scene.setSceneRect(-24.0, -24.0, self._page_width_pt + 48.0, self._page_height_pt + 48.0)
+        self._scene.setSceneRect(
+            -28.0, -28.0, self._page_width_pt + 56.0, self._page_height_pt + 56.0
+        )
 
         if prev_box is not None:
             self.set_signature_box(
@@ -406,18 +482,32 @@ class PdfPreviewCanvas(QGraphicsView):
         if self._sig_item is not None:
             self._sig_item.setVisible(visible)
 
-    def center_signature_box(self) -> None:
+    def place_preset(self, preset: str) -> None:
+        """Posiciona rapidamente o carimbo em um ponto comum da página atual."""
         if self._sig_item is None:
             return
         cur = self._sig_item.rect()
         w = min(cur.width() or 320.0, self._page_width_pt - 24.0)
         h = min(cur.height() or 66.0, self._page_height_pt - 24.0)
-        x0 = max(0.0, (self._page_width_pt - w) / 2.0)
-        y0 = 90.0 if self._page_height_pt > 200.0 else max(12.0, (self._page_height_pt - h) / 2.0)
+
+        if preset == "bottom_right":
+            x0 = max(24.0, self._page_width_pt - w - 36.0)
+            y0 = 72.0 if self._page_height_pt > 200.0 else 16.0
+        elif preset == "middle_center":
+            x0 = max(0.0, (self._page_width_pt - w) / 2.0)
+            y0 = max(0.0, (self._page_height_pt - h) / 2.0)
+        else:
+            # bottom_center
+            x0 = max(0.0, (self._page_width_pt - w) / 2.0)
+            y0 = 90.0 if self._page_height_pt > 200.0 else max(12.0, (self._page_height_pt - h) / 2.0)
+
         self.set_signature_box(
             SignatureBox(page=self._current_page, x0=x0, y0=y0, x1=x0 + w, y1=y0 + h),
             notify=True,
         )
+
+    def center_signature_box(self) -> None:
+        self.place_preset("bottom_center")
 
     def set_preview_style(
         self,
@@ -434,6 +524,7 @@ class PdfPreviewCanvas(QGraphicsView):
         self._zoom_factor = max(0.35, min(factor, 3.5))
         self.resetTransform()
         self.scale(self._zoom_factor, self._zoom_factor)
+        self.zoomChanged.emit(int(round(self._zoom_factor * 100)))
 
     def zoom_in(self) -> None:
         self.set_zoom(self._zoom_factor * 1.15)
@@ -447,6 +538,17 @@ class PdfPreviewCanvas(QGraphicsView):
             return
         self.fitInView(self._page_bg_item, Qt.AspectRatioMode.KeepAspectRatio)
         self._zoom_factor = self.transform().m11()
+        self.zoomChanged.emit(int(round(self._zoom_factor * 100)))
+
+    def wheelEvent(self, event) -> None:
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            if event.angleDelta().y() > 0:
+                self.zoom_in()
+            elif event.angleDelta().y() < 0:
+                self.zoom_out()
+            event.accept()
+            return
+        super().wheelEvent(event)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

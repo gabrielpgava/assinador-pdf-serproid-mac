@@ -5,7 +5,7 @@ description: Assinar documentos PDF no macOS usando o certificado digital em nuv
 
 # SerproID PDF Signer (macOS)
 
-Ferramenta focada em **macOS** para assinar PDFs com o **SerproID** via PKCS#11 (`libneoidp11.dylib`), tanto via servidor **MCP (stdio)** quanto via **CLI `--json`**.
+Aplicativo e ferramenta CLI/MCP focados em **macOS** (desenvolvidos por [Ideal Opposite](https://idealopposite.com)) para assinar PDFs com o **SerproID** via PKCS#11 (`libneoidp11.dylib`).
 
 ## Fluxo obrigatório para agentes de IA
 

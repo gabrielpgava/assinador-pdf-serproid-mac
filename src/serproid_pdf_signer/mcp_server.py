@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from serproid_pdf_signer import __version__
+from serproid_pdf_signer.metadata import APP_NAME, APP_SLUG
 from serproid_pdf_signer.pdf_tools import (
     check_environment,
     create_preview_pdf,
@@ -413,7 +414,8 @@ class McpServer:
                     else SUPPORTED_PROTOCOL_VERSION,
                     "capabilities": {"tools": {"listChanged": False}},
                     "serverInfo": {
-                        "name": "serproid-pdf-signer-mac",
+                        "name": APP_SLUG,
+                        "title": APP_NAME,
                         "version": __version__,
                     },
                 },
