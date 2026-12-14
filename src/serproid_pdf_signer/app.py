@@ -21,8 +21,8 @@ from PySide6.QtWidgets import (
     QDialog,
     QDoubleSpinBox,
     QFileDialog,
-    QFormLayout,
     QFrame,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QSplitter,
     QStatusBar,
@@ -258,7 +259,8 @@ class MainWindow(QMainWindow):
         if icon_file.is_file():
             self.setWindowIcon(QIcon(str(icon_file)))
 
-        self.resize(1240, 840)
+        self.resize(1120, 720)
+        self.setMinimumSize(860, 580)
         self.setAcceptDrops(True)
         self.setStyleSheet(_APP_STYLESHEET)
 
@@ -344,6 +346,7 @@ class MainWindow(QMainWindow):
 
         # Painel esquerdo: banner de modo de teste (opcional) + barra + canvas + barra PIN
         left_container = QWidget()
+        left_container.setMinimumWidth(460)
         left_layout = QVBoxLayout(left_container)
         left_layout.setContentsMargins(10, 8, 10, 8)
         left_layout.setSpacing(6)
@@ -361,17 +364,23 @@ class MainWindow(QMainWindow):
             left_layout.addWidget(test_banner)
 
         toolbar = QHBoxLayout()
-        toolbar.setSpacing(6)
-        self.btn_open = QPushButton("Abrir PDF...")
+        toolbar.setSpacing(5)
+        self.btn_open = QPushButton("Abrir PDF")
         self.btn_open.clicked.connect(self._choose_pdf)
         toolbar.addWidget(self.btn_open)
 
-        toolbar.addSpacing(8)
-        self.btn_prev = QPushButton("◀ Anterior")
+        toolbar.addSpacing(4)
+        self.btn_prev = QPushButton("◀")
+        self.btn_prev.setToolTip("Página anterior")
+        self.btn_prev.setFixedWidth(30)
         self.btn_prev.clicked.connect(self._prev_page)
-        self.lbl_page = QLabel("Nenhum PDF")
+        self.lbl_page = QLabel("—")
+        self.lbl_page.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_page.setMinimumWidth(44)
         self.lbl_page.setStyleSheet("padding: 0 4px; font-weight: 500;")
-        self.btn_next = QPushButton("Próxima ▶")
+        self.btn_next = QPushButton("▶")
+        self.btn_next.setToolTip("Próxima página")
+        self.btn_next.setFixedWidth(30)
         self.btn_next.clicked.connect(self._next_page)
         self.btn_last = QPushButton("Última")
         self.btn_last.clicked.connect(self._last_page)
@@ -380,12 +389,14 @@ class MainWindow(QMainWindow):
 
         toolbar.addStretch(1)
         self.btn_zoom_out = QPushButton("−")
-        self.btn_zoom_out.setFixedWidth(30)
+        self.btn_zoom_out.setToolTip("Diminuir zoom")
+        self.btn_zoom_out.setFixedWidth(28)
         self.btn_zoom_out.clicked.connect(lambda: self.canvas.zoom_out())
         self.btn_fit = QPushButton("Ajustar")
         self.btn_fit.clicked.connect(lambda: self.canvas.fit_to_view())
         self.btn_zoom_in = QPushButton("+")
-        self.btn_zoom_in.setFixedWidth(30)
+        self.btn_zoom_in.setToolTip("Aumentar zoom")
+        self.btn_zoom_in.setFixedWidth(28)
         self.btn_zoom_in.clicked.connect(lambda: self.canvas.zoom_in())
         self.btn_center = QPushButton("Centralizar")
         self.btn_center.clicked.connect(self._center_box)
@@ -418,19 +429,35 @@ class MainWindow(QMainWindow):
 
         splitter.addWidget(left_container)
 
-        # Painel direito: configurações
+        # Painel direito: área rolável de configurações + ação principal e rodapé fixos
+        right_panel = QWidget()
+        right_panel.setMinimumWidth(340)
+        right_panel.setMaximumWidth(420)
+        right_layout = QVBoxLayout(right_panel)
+        right_layout.setContentsMargins(8, 8, 8, 8)
+        right_layout.setSpacing(8)
+        self._right_panel = right_panel
+
         sidebar = QWidget()
         side_layout = QVBoxLayout(sidebar)
-        side_layout.setContentsMargins(10, 10, 10, 10)
-        side_layout.setSpacing(10)
+        side_layout.setContentsMargins(0, 0, 4, 0)
+        side_layout.setSpacing(8)
 
         # 1. Certificado
         grp_cert = QGroupBox("1. Certificado Digital")
         cert_layout = QVBoxLayout(grp_cert)
+        cert_layout.setSpacing(6)
         cert_row = QHBoxLayout()
+        cert_row.setSpacing(6)
         self.cmb_cert = QComboBox()
+        self.cmb_cert.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.cmb_cert.setMinimumContentsLength(14)
+        self.cmb_cert.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.cmb_cert.currentIndexChanged.connect(self._update_preview_style)
         self.btn_refresh_certs = QPushButton("Atualizar")
+        self.btn_refresh_certs.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.btn_refresh_certs.clicked.connect(self.refresh_certificates)
         cert_row.addWidget(self.cmb_cert, stretch=1)
         cert_row.addWidget(self.btn_refresh_certs)
@@ -443,32 +470,50 @@ class MainWindow(QMainWindow):
 
         # 2. Posicionamento
         grp_pos = QGroupBox("2. Posicionamento na Página")
-        pos_form = QFormLayout(grp_pos)
+        pos_vbox = QVBoxLayout(grp_pos)
+        pos_vbox.setSpacing(6)
+
         self.chk_visible = QCheckBox("Assinatura visível no documento")
         self.chk_visible.setChecked(True)
         self.chk_visible.toggled.connect(self._on_visibility_toggled)
-        pos_form.addRow(self.chk_visible)
+        pos_vbox.addWidget(self.chk_visible)
+
+        pos_grid = QGridLayout()
+        pos_grid.setHorizontalSpacing(8)
+        pos_grid.setVerticalSpacing(6)
+        pos_grid.setColumnStretch(1, 1)
+        pos_grid.setColumnStretch(3, 1)
 
         self.spin_page = QSpinBox()
         self.spin_page.setMinimum(1)
         self.spin_page.setMaximum(1)
+        self.spin_page.setMinimumWidth(68)
+        self.spin_page.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.spin_page.valueChanged.connect(self._on_spin_page_changed)
-        pos_form.addRow("Página:", self.spin_page)
 
         self.spin_x = self._make_pt_spinbox(0.0, 4000.0, 137.0)
         self.spin_y = self._make_pt_spinbox(0.0, 4000.0, 90.0)
         self.spin_w = self._make_pt_spinbox(120.0, 2000.0, 320.0)
         self.spin_h = self._make_pt_spinbox(40.0, 1000.0, 66.0)
         for sp in (self.spin_x, self.spin_y, self.spin_w, self.spin_h):
+            sp.setMinimumWidth(68)
+            sp.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             sp.valueChanged.connect(self._on_coord_spin_changed)
 
-        pos_form.addRow("X (pt):", self.spin_x)
-        pos_form.addRow("Y (pt):", self.spin_y)
-        pos_form.addRow("Largura (pt):", self.spin_w)
-        pos_form.addRow("Altura (pt):", self.spin_h)
+        pos_grid.addWidget(QLabel("Página:"), 0, 0)
+        pos_grid.addWidget(self.spin_page, 0, 1)
+        pos_grid.addWidget(QLabel("X (pt):"), 1, 0)
+        pos_grid.addWidget(self.spin_x, 1, 1)
+        pos_grid.addWidget(QLabel("Y (pt):"), 1, 2)
+        pos_grid.addWidget(self.spin_y, 1, 3)
+        pos_grid.addWidget(QLabel("Largura:"), 2, 0)
+        pos_grid.addWidget(self.spin_w, 2, 1)
+        pos_grid.addWidget(QLabel("Altura:"), 2, 2)
+        pos_grid.addWidget(self.spin_h, 2, 3)
+        pos_vbox.addLayout(pos_grid)
 
         presets_row = QHBoxLayout()
-        presets_row.setSpacing(4)
+        presets_row.setSpacing(6)
         self.btn_preset_bc = QPushButton("Inf. Centro")
         self.btn_preset_bc.clicked.connect(lambda: self.canvas.place_preset("bottom_center"))
         self.btn_preset_br = QPushButton("Inf. Direita")
@@ -476,22 +521,27 @@ class MainWindow(QMainWindow):
         self.btn_preset_mc = QPushButton("Centro")
         self.btn_preset_mc.clicked.connect(lambda: self.canvas.place_preset("middle_center"))
         for btn in (self.btn_preset_bc, self.btn_preset_br, self.btn_preset_mc):
+            btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             presets_row.addWidget(btn)
-        pos_form.addRow("Atalhos:", presets_row)
+        pos_vbox.addLayout(presets_row)
 
-        lbl_hint = QLabel("Arraste ou redimensione pelos 4 cantos diretamente sobre o PDF.")
+        lbl_hint = QLabel("Arraste ou redimensione pelos 4 cantos no PDF.")
         lbl_hint.setWordWrap(True)
         lbl_hint.setStyleSheet("color: #64748b; font-size: 11px;")
-        pos_form.addRow(lbl_hint)
+        pos_vbox.addWidget(lbl_hint)
         side_layout.addWidget(grp_pos)
 
         # 3. Aparência e Metadados
         grp_style = QGroupBox("3. Aparência e Metadados")
-        style_form = QFormLayout(grp_style)
+        style_grid = QGridLayout(grp_style)
+        style_grid.setHorizontalSpacing(8)
+        style_grid.setVerticalSpacing(6)
+        style_grid.setColumnStretch(1, 1)
 
-        logo_row = QHBoxLayout()
+        logo_field_row = QHBoxLayout()
+        logo_field_row.setSpacing(6)
         self.lbl_logo_thumb = QLabel()
-        self.lbl_logo_thumb.setFixedSize(28, 28)
+        self.lbl_logo_thumb.setFixedSize(26, 26)
         self.lbl_logo_thumb.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lbl_logo_thumb.setStyleSheet(
             "border: 1px solid rgba(128,136,154,0.35); border-radius: 4px;"
@@ -499,46 +549,78 @@ class MainWindow(QMainWindow):
         self.edt_logo = QLineEdit()
         self.edt_logo.setPlaceholderText("Opcional (PNG/JPG)")
         self.edt_logo.setReadOnly(True)
-        btn_logo = QPushButton("Escolher...")
+        self.edt_logo.setMinimumWidth(60)
+        self.edt_logo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        logo_field_row.addWidget(self.lbl_logo_thumb)
+        logo_field_row.addWidget(self.edt_logo, stretch=1)
+
+        logo_btns_row = QHBoxLayout()
+        logo_btns_row.setSpacing(6)
+        btn_logo = QPushButton("Escolher logo...")
         btn_logo.clicked.connect(self._choose_logo)
         btn_clear_logo = QPushButton("Limpar")
         btn_clear_logo.clicked.connect(self._clear_logo)
-        logo_row.addWidget(self.lbl_logo_thumb)
-        logo_row.addWidget(self.edt_logo, stretch=1)
-        logo_row.addWidget(btn_logo)
-        logo_row.addWidget(btn_clear_logo)
-        style_form.addRow("Logo:", logo_row)
+        logo_btns_row.addWidget(btn_logo, stretch=1)
+        logo_btns_row.addWidget(btn_clear_logo)
+
+        style_grid.addWidget(QLabel("Logo:"), 0, 0)
+        style_grid.addLayout(logo_field_row, 0, 1)
+        style_grid.addLayout(logo_btns_row, 1, 1)
 
         self.edt_extra = QLineEdit("Certificado ICP-Brasil (SerproID)")
+        self.edt_extra.setMinimumWidth(80)
+        self.edt_extra.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.edt_extra.textChanged.connect(self._update_preview_style)
-        style_form.addRow("Linha extra:", self.edt_extra)
+        style_grid.addWidget(QLabel("Linha extra:"), 2, 0)
+        style_grid.addWidget(self.edt_extra, 2, 1)
 
         self.edt_reason = QLineEdit("Assinatura digital ICP-Brasil (SerproID)")
-        style_form.addRow("Motivo:", self.edt_reason)
+        self.edt_reason.setMinimumWidth(80)
+        self.edt_reason.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        style_grid.addWidget(QLabel("Motivo:"), 3, 0)
+        style_grid.addWidget(self.edt_reason, 3, 1)
 
         self.edt_location = QLineEdit()
         self.edt_location.setPlaceholderText("Ex.: Cidade - UF")
-        style_form.addRow("Local:", self.edt_location)
+        self.edt_location.setMinimumWidth(80)
+        self.edt_location.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        style_grid.addWidget(QLabel("Local:"), 4, 0)
+        style_grid.addWidget(self.edt_location, 4, 1)
 
         self.chk_border = QCheckBox("Exibir borda ao redor do carimbo")
         self.chk_border.setChecked(True)
         self.chk_border.toggled.connect(self._update_preview_style)
-        style_form.addRow(self.chk_border)
+        style_grid.addWidget(self.chk_border, 5, 0, 1, 2)
         side_layout.addWidget(grp_style)
+        side_layout.addStretch(1)
 
-        # 4. Assinar + Sobre
-        sign_label = "Assinar PDF (Modo de Teste)" if self._test_mode else f"Assinar com {APP_NAME}"
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(sidebar)
+        self._scroll_area = scroll
+        right_layout.addWidget(scroll, stretch=1)
+
+        # Rodapé fixo fora do scroll (sempre visível mesmo em telas menores)
+        divider = QFrame()
+        divider.setFrameShape(QFrame.Shape.HLine)
+        divider.setFrameShadow(QFrame.Shadow.Sunken)
+        right_layout.addWidget(divider)
+
+        sign_label = (
+            "Assinar PDF (Modo de Teste)" if self._test_mode else "Assinar PDF com SerproID"
+        )
         self.btn_sign = QPushButton(sign_label)
-        self.btn_sign.setMinimumHeight(44)
+        self.btn_sign.setMinimumHeight(40)
         self.btn_sign.setStyleSheet(
             "QPushButton { background-color: #2563eb; color: white; font-weight: bold; "
-            "font-size: 14px; border: none; border-radius: 8px; padding: 8px 14px; }"
+            "font-size: 13px; border: none; border-radius: 8px; padding: 8px 12px; }"
             "QPushButton:hover { background-color: #1d4ed8; }"
             "QPushButton:disabled { background-color: #94a3b8; }"
         )
         self.btn_sign.clicked.connect(self._start_signing)
-        side_layout.addWidget(self.btn_sign)
-        side_layout.addStretch(1)
+        right_layout.addWidget(self.btn_sign)
 
         footer_row = QHBoxLayout()
         lbl_dev = QLabel(
@@ -550,21 +632,21 @@ class MainWindow(QMainWindow):
         btn_about.clicked.connect(self._show_about)
         footer_row.addWidget(lbl_dev, stretch=1)
         footer_row.addWidget(btn_about)
-        side_layout.addLayout(footer_row)
+        right_layout.addLayout(footer_row)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(sidebar)
-        scroll.setMinimumWidth(392)
-        scroll.setMaximumWidth(450)
-        splitter.addWidget(scroll)
+        splitter.addWidget(right_panel)
+        splitter.setCollapsible(0, False)
+        splitter.setCollapsible(1, False)
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 0)
+        splitter.setSizes([740, 360])
 
         # Barra de status
         status = QStatusBar(self)
         self.setStatusBar(status)
         self.lbl_status_file = QLabel("Pronto • Arraste ou abra um PDF")
+        self.lbl_status_file.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.lbl_status_file.setMinimumWidth(80)
         self.lbl_status_dims = QLabel("")
         self.lbl_status_zoom = QLabel("Zoom: —")
         status.addWidget(self.lbl_status_file, 1)
@@ -738,7 +820,7 @@ class MainWindow(QMainWindow):
         try:
             self.spin_page.setMaximum(max(1, total))
             self.spin_page.setValue(current_idx + 1)
-            self.lbl_page.setText(f"Página {current_idx + 1} de {total}")
+            self.lbl_page.setText(f"{current_idx + 1} / {total}")
             self._update_page_dims_status()
         finally:
             self._syncing_controls = False
@@ -822,6 +904,7 @@ class MainWindow(QMainWindow):
         self._update_preview_style()
 
     def _update_preview_style(self) -> None:
+        self.cmb_cert.setToolTip(self.cmb_cert.currentText())
         if self._test_mode and self._test_ctx is not None:
             cn = self._test_ctx.signer_cn
         else:
