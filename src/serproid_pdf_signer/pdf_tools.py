@@ -22,6 +22,7 @@ from serproid_pdf_signer.signer import (
     SignatureBox,
     SignatureConfig,
     build_stamp_style,
+    iter_page_dimensions,
 )
 
 
@@ -61,20 +62,15 @@ def inspect_pdf(pdf_path: str | Path) -> PdfInspection:
         raise SerproIDError(f"Arquivo PDF não encontrado: {target}")
 
     with open(target, "rb") as f:
-        reader = PdfFileReader(f)
-        kids = reader.root["/Pages"]["/Kids"]
-        pages: list[PageInfo] = []
-        for idx, page_ref in enumerate(kids):
-            page_obj = page_ref.get_object()
-            media_box = page_obj.get("/CropBox") or page_obj["/MediaBox"]
-            x0, y0, x1, y1 = [float(v) for v in media_box]
-            pages.append(
-                PageInfo(
-                    index=idx,
-                    width_pt=round(abs(x1 - x0), 2),
-                    height_pt=round(abs(y1 - y0), 2),
-                )
+        reader = PdfFileReader(f, strict=False)
+        pages = [
+            PageInfo(
+                index=idx,
+                width_pt=round(width, 2),
+                height_pt=round(height, 2),
             )
+            for idx, (width, height) in enumerate(iter_page_dimensions(reader))
+        ]
         existing_sigs = [
             str(sig.field_name or f"sig_{i}")
             for i, sig in enumerate(reader.embedded_signatures)
@@ -136,7 +132,7 @@ def _apply_preview_stamp_bytes(
     now_str = datetime.now().astimezone().strftime("%d/%m/%Y %H:%M:%S %z")
 
     with open(src, "rb") as inf:
-        writer = IncrementalPdfFileWriter(inf)
+        writer = IncrementalPdfFileWriter(inf, strict=False)
         stamp = TextStamp(
             writer=writer,
             style=style,

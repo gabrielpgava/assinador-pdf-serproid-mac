@@ -4,7 +4,7 @@ import Foundation
 enum AppMetadata {
     static let appName = "Assinador PDF SerproID"
     static let appSlug = "assinador-pdf-serproid"
-    static let version = "0.1.0"
+    static let version = "0.1.1"
     static var currentVersion: String {
         if let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String, !v.isEmpty {
             return v

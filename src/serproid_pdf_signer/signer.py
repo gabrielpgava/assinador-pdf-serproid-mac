@@ -204,22 +204,66 @@ def build_stamp_style(
     )
 
 
+def _deref(obj):
+    return obj.get_object() if hasattr(obj, "get_object") else obj
+
+
+def iter_page_dimensions(reader: PdfFileReader) -> list[tuple[float, float]]:
+    """Percorre a árvore /Pages resolvendo /CropBox e /MediaBox herdados."""
+    try:
+        pages_root = reader.root.raw_get("/Pages")
+    except KeyError as exc:
+        raise SerproIDError("Estrutura /Pages ausente no PDF.") from exc
+
+    dimensions: list[tuple[float, float]] = []
+    visited: set[tuple[int, int]] = set()
+
+    def _walk(node_ref, inherited_media_box, inherited_crop_box) -> None:
+        if hasattr(node_ref, "idnum") and hasattr(node_ref, "generation"):
+            key = (int(node_ref.idnum), int(node_ref.generation))
+            if key in visited:
+                return
+            visited.add(key)
+
+        node = _deref(node_ref)
+        if not hasattr(node, "get"):
+            return
+
+        media_box = _deref(node.get("/MediaBox")) or inherited_media_box
+        crop_box = _deref(node.get("/CropBox")) or inherited_crop_box
+
+        kids = _deref(node.get("/Kids"))
+        if kids is not None:
+            for kid in kids:
+                _walk(kid, media_box, crop_box)
+            return
+
+        box = crop_box or media_box
+        if box is None:
+            raise SerproIDError("Página do PDF não possui /MediaBox nem /CropBox.")
+        x0, y0, x1, y1 = [float(_deref(v)) for v in box]
+        dimensions.append((abs(x1 - x0), abs(y1 - y0)))
+
+    _walk(pages_root, None, None)
+    if not dimensions:
+        raise SerproIDError("Nenhuma página encontrada no PDF.")
+    return dimensions
+
+
 def _existing_sig_field_names(pdf_path: Path) -> set[str]:
     names: set[str] = set()
     with open(pdf_path, "rb") as f:
-        reader = PdfFileReader(f)
+        reader = PdfFileReader(f, strict=False)
         for sig in reader.embedded_signatures:
             if sig.field_name:
                 names.add(sig.field_name)
         acroform = reader.root.get("/AcroForm")
         if acroform is not None:
-            if hasattr(acroform, "get_object"):
-                acroform = acroform.get_object()
+            acroform = _deref(acroform)
             fields_arr = acroform.get("/Fields", []) if hasattr(acroform, "get") else []
-            if hasattr(fields_arr, "get_object"):
-                fields_arr = fields_arr.get_object()
+            fields_arr = _deref(fields_arr)
             for ref in fields_arr:
-                obj = ref.get_object() if hasattr(ref, "get_object") else ref
+                obj = _deref(ref)
                 t = obj.get("/T") if hasattr(obj, "get") else None
                 if t:
                     names.add(str(t))
@@ -238,14 +282,12 @@ def _next_unique_field_name(pdf_path: Path, base_name: str = "AssinaturaSerproID
 
 def _read_page_dimensions(pdf_path: Path, page_index: int) -> tuple[float, float, int]:
     with open(pdf_path, "rb") as f:
-        reader = PdfFileReader(f)
-        pages = reader.root["/Pages"]["/Kids"]
-        page_count = len(pages)
+        reader = PdfFileReader(f, strict=False)
+        dims = iter_page_dimensions(reader)
+        page_count = len(dims)
         clamped_page = max(0, min(page_index, page_count - 1))
-        page_obj = pages[clamped_page].get_object()
-        media_box = page_obj.get("/CropBox") or page_obj["/MediaBox"]
-        x0, y0, x1, y1 = [float(v) for v in media_box]
-        return abs(x1 - x0), abs(y1 - y0), page_count
+        width, height = dims[clamped_page]
+        return width, height, page_count
 
 
 def validate_signed_pdf(
@@ -259,7 +301,7 @@ def validate_signed_pdf(
     vc = ValidationContext(trust_roots=trust_roots or None, allow_fetching=False)
 
     with open(target, "rb") as f:
-        reader = PdfFileReader(f)
+        reader = PdfFileReader(f, strict=False)
         if not reader.embedded_signatures:
             raise SerproIDError(f"Nenhuma assinatura encontrada em {target.name}.")
         sig = reader.embedded_signatures[-1]
@@ -330,7 +372,7 @@ def sign_pdf_with_signer(
 
     try:
         with open(src, "rb") as inf, open(tmp_path, "wb") as outf:
-            writer = IncrementalPdfFileWriter(inf)
+            writer = IncrementalPdfFileWriter(inf, strict=False)
             pdf_signer = signers.PdfSigner(
                 meta,
                 signer=pdf_signer_obj,

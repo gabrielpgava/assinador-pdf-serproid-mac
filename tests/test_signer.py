@@ -7,10 +7,13 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
+import pytest
 from PIL import Image, ImageDraw
+from pyhanko.pdf_utils.misc import PdfStrictReadError
+from pyhanko.pdf_utils.reader import PdfFileReader
 from pyhanko.sign import signers
 
-from serproid_pdf_signer.pdf_tools import inspect_pdf
+from serproid_pdf_signer.pdf_tools import create_preview_pdf, inspect_pdf
 from serproid_pdf_signer.signer import (
     SignatureBox,
     SignatureConfig,
@@ -201,3 +204,158 @@ def test_visible_with_logo_without_logo_invisible_and_multisig(tmp_path: Path):
     assert inspection.existing_signatures == ["AssinaturaSerproID", "AssinaturaSerproID_2"]
     val_last = validate_signed_pdf(out_multi, chain_files=[cert_pem])
     assert val_last.intact and val_last.valid and val_last.trusted
+
+
+def _create_orphaned_generation_pdf(path: Path) -> Path:
+    """Cria um PDF mínimo com objeto 234 em geração 1 sem instrução free prévia da geração 0."""
+    objects = [
+        (1, 0, b"<< /Type /Catalog /Pages 2 0 R >>"),
+        (2, 0, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        (
+            3,
+            0,
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> /Contents 234 1 R >>",
+        ),
+        (234, 1, b"<< /Length 3 >>\nstream\nq Q\nendstream"),
+    ]
+    buf = bytearray(b"%PDF-1.4\n")
+    offsets: dict[int, tuple[int, int]] = {}
+    for idnum, gen, body in objects:
+        offsets[idnum] = (len(buf), gen)
+        buf.extend(f"{idnum} {gen} obj\n".encode("ascii"))
+        buf.extend(body)
+        buf.extend(b"\nendobj\n")
+
+    xref_pos = len(buf)
+    buf.extend(b"xref\n0 4\n")
+    buf.extend(b"0000000000 65535 f \n")
+    for obj_id in (1, 2, 3):
+        off, gen = offsets[obj_id]
+        buf.extend(f"{off:010d} {gen:05d} n \n".encode("ascii"))
+    buf.extend(b"234 1\n")
+    off, gen = offsets[234]
+    buf.extend(f"{off:010d} {gen:05d} n \n".encode("ascii"))
+    buf.extend(
+        f"trailer\n<< /Size 235 /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii")
+    )
+    path.write_bytes(bytes(buf))
+    return path
+
+
+def _create_nested_pages_inherited_mediabox_pdf(path: Path) -> Path:
+    """Cria um PDF de 2 páginas com nó /Pages intermediário e /MediaBox herdado da raiz /Pages."""
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /MediaBox [0 0 612 792] /Kids [3 0 R] /Count 2 >>",
+        b"<< /Type /Pages /Parent 2 0 R /Kids [4 0 R 6 0 R] /Count 2 >>",
+        b"<< /Type /Page /Parent 3 0 R /Resources << >> /Contents 5 0 R >>",
+        b"<< /Length 3 >>\nstream\nq Q\nendstream",
+        b"<< /Type /Page /Parent 3 0 R /Resources << >> /Contents 7 0 R >>",
+        b"<< /Length 3 >>\nstream\nq Q\nendstream",
+    ]
+    buf = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for idx, body in enumerate(objects, start=1):
+        offsets.append(len(buf))
+        buf.extend(f"{idx} 0 obj\n".encode("ascii"))
+        buf.extend(body)
+        buf.extend(b"\nendobj\n")
+
+    xref_pos = len(buf)
+    buf.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
+    buf.extend(b"0000000000 65535 f \n")
+    for off in offsets[1:]:
+        buf.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+    buf.extend(
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode(
+            "ascii"
+        )
+    )
+    path.write_bytes(bytes(buf))
+    return path
+
+
+def test_non_strict_orphaned_generation_pdf_can_be_inspected_previewed_signed_and_validated(
+    tmp_path: Path,
+):
+    pdf_in = _create_orphaned_generation_pdf(tmp_path / "orphaned_gen.pdf")
+    signer, cert_pem = _create_test_identity(tmp_path)
+
+    with open(pdf_in, "rb") as f:
+        with pytest.raises(PdfStrictReadError, match="orphaned generation"):
+            PdfFileReader(f, strict=True)
+
+    inspection = inspect_pdf(pdf_in)
+    assert inspection.page_count == 1
+    assert inspection.pages[0].width_pt == 595.0
+    assert inspection.pages[0].height_pt == 842.0
+
+    preview_out = create_preview_pdf(
+        pdf_in,
+        tmp_path / "preview.pdf",
+        SignatureConfig(
+            visible=True,
+            box=SignatureBox(page=0, x0=50.0, y0=50.0, x1=350.0, y1=110.0),
+        ),
+        signer_cn="Assinante Teste",
+    )
+    assert preview_out.is_file()
+
+    out_1 = tmp_path / "signed_1.pdf"
+    res_1 = sign_pdf_with_signer(
+        pdf_in,
+        out_1,
+        signer,
+        SignatureConfig(
+            visible=True,
+            box=SignatureBox(page=0, x0=50.0, y0=50.0, x1=350.0, y1=110.0),
+        ),
+        signer_cn="Assinante Teste",
+        chain_files=[cert_pem],
+    )
+    assert res_1.field_name == "AssinaturaSerproID"
+    assert res_1.validation is not None
+    assert res_1.validation.intact and res_1.validation.valid and res_1.validation.trusted
+
+    out_2 = tmp_path / "signed_2.pdf"
+    res_2 = sign_pdf_with_signer(
+        out_1,
+        out_2,
+        signer,
+        SignatureConfig(
+            visible=True,
+            box=SignatureBox(page=0, x0=50.0, y0=130.0, x1=350.0, y1=190.0),
+        ),
+        signer_cn="Assinante Teste",
+        chain_files=[cert_pem],
+    )
+    assert res_2.field_name == "AssinaturaSerproID_2"
+    val_2 = validate_signed_pdf(out_2, chain_files=[cert_pem])
+    assert val_2.intact and val_2.valid and val_2.trusted
+
+
+def test_nested_page_tree_with_inherited_mediabox(tmp_path: Path):
+    pdf_in = _create_nested_pages_inherited_mediabox_pdf(tmp_path / "nested_pages.pdf")
+    signer, cert_pem = _create_test_identity(tmp_path)
+
+    inspection = inspect_pdf(pdf_in)
+    assert inspection.page_count == 2
+    assert [(p.width_pt, p.height_pt) for p in inspection.pages] == [
+        (612.0, 792.0),
+        (612.0, 792.0),
+    ]
+
+    out_pdf = tmp_path / "nested_signed.pdf"
+    res = sign_pdf_with_signer(
+        pdf_in,
+        out_pdf,
+        signer,
+        SignatureConfig(
+            visible=True,
+            box=SignatureBox(page=1, x0=60.0, y0=60.0, x1=360.0, y1=120.0),
+        ),
+        signer_cn="Assinante Teste",
+        chain_files=[cert_pem],
+    )
+    assert res.validation is not None
+    assert res.validation.intact and res.validation.valid and res.validation.trusted
