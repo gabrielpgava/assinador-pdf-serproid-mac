@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "assinador-pdf-serproid-mac"
-version = "0.1.1"
+version = "0.1.2"
 description = "Aplicativo nativo macOS (SwiftUI + motor Python PKCS#11) para assinatura digital de PDFs com certificado em nuvem SerproID (ICP-Brasil / PAdES-B), posicionamento visual, CLI JSON e servidor MCP."
 readme = "README.md"
 license = { file = "LICENSE" }

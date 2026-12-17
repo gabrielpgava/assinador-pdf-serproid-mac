@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Foundation
 import UpdateKit
 
@@ -331,50 +332,23 @@ final class UpdateManager: ObservableObject {
         let targetAppURL = Bundle.main.bundleURL
         let currentPID = ProcessInfo.processInfo.processIdentifier
         let scriptURL = tempRoot.appendingPathComponent("apply_update.sh")
+        let logURL = tempRoot.appendingPathComponent("update.log")
 
-        let script = """
-        #!/bin/sh
-        set -eu
-        OLD_PID="$1"
-        NEW_APP="$2"
-        TARGET_APP="$3"
-        BACKUP_APP="$4"
-        TEMP_ROOT="$5"
-
-        while kill -0 "$OLD_PID" 2>/dev/null; do
-            sleep 0.2
-        done
-
-        rm -rf "$BACKUP_APP"
-        if [ -d "$TARGET_APP" ]; then
-            mv "$TARGET_APP" "$BACKUP_APP"
-        fi
-
-        if /usr/bin/ditto "$NEW_APP" "$TARGET_APP"; then
-            rm -rf "$BACKUP_APP"
-        else
-            rm -rf "$TARGET_APP"
-            if [ -d "$BACKUP_APP" ]; then
-                mv "$BACKUP_APP" "$TARGET_APP"
-            fi
-            exit 1
-        fi
-
-        /usr/bin/xattr -dr com.apple.quarantine "$TARGET_APP" 2>/dev/null || true
-        /usr/bin/open "$TARGET_APP"
-        rm -rf "$TEMP_ROOT"
-        """
-
+        let script = UpdateInstallScript.scriptContents()
         try script.write(to: scriptURL, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scriptURL.path)
+
+        FileManager.default.createFile(atPath: logURL.path, contents: nil)
+        let logHandle = try? FileHandle(forWritingTo: logURL)
 
         let backupAppURL = targetAppURL
             .deletingLastPathComponent()
             .appendingPathComponent(".\(targetAppURL.lastPathComponent).bak-\(UUID().uuidString.prefix(8))")
 
         let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/bin/sh")
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/nohup")
         proc.arguments = [
+            "/bin/sh",
             scriptURL.path,
             "\(currentPID)",
             newAppURL.path,
@@ -383,10 +357,29 @@ final class UpdateManager: ObservableObject {
             tempRoot.path,
         ]
         proc.standardInput = FileHandle.nullDevice
-        proc.standardOutput = FileHandle.nullDevice
-        proc.standardError = FileHandle.nullDevice
+        proc.standardOutput = logHandle ?? FileHandle.nullDevice
+        proc.standardError = logHandle ?? FileHandle.nullDevice
         try proc.run()
+        try? logHandle?.close()
 
-        NSApp.terminate(nil)
+        isSheetPresented = false
+        for window in NSApp.windows {
+            for sheet in window.sheets {
+                window.endSheet(sheet)
+            }
+        }
+        UserDefaults.standard.synchronize()
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            Task { @MainActor in
+                for window in NSApp.windows {
+                    window.orderOut(nil)
+                }
+                NSApp.terminate(nil)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            Darwin.exit(0)
+        }
     }
 }

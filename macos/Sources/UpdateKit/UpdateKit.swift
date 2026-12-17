@@ -204,3 +204,51 @@ public enum UpdateComparison {
         return remote > current
     }
 }
+
+public enum UpdateInstallScript {
+    public static func scriptContents() -> String {
+        """
+        #!/bin/sh
+        set -eu
+        trap '' HUP
+
+        OLD_PID="$1"
+        NEW_APP="$2"
+        TARGET_APP="$3"
+        BACKUP_APP="$4"
+        TEMP_ROOT="$5"
+
+        attempts=0
+        while kill -0 "$OLD_PID" 2>/dev/null; do
+            attempts=$((attempts + 1))
+            if [ "$attempts" -ge 100 ]; then
+                echo "Erro: processo anterior ($OLD_PID) nao encerrou a tempo." >&2
+                exit 1
+            fi
+            sleep 0.2
+        done
+
+        rm -rf "$BACKUP_APP"
+        if [ -d "$TARGET_APP" ]; then
+            mv "$TARGET_APP" "$BACKUP_APP"
+        fi
+
+        if /usr/bin/ditto "$NEW_APP" "$TARGET_APP"; then
+            rm -rf "$BACKUP_APP" || true
+        else
+            rm -rf "$TARGET_APP" || true
+            if [ -d "$BACKUP_APP" ]; then
+                mv "$BACKUP_APP" "$TARGET_APP"
+            fi
+            exit 1
+        fi
+
+        /usr/bin/xattr -dr com.apple.quarantine "$TARGET_APP" 2>/dev/null || true
+        sleep 0.3
+        if [ "${ASSINADOR_UPDATER_SKIP_RELAUNCH:-0}" != "1" ]; then
+            /usr/bin/open -n "$TARGET_APP"
+        fi
+        rm -rf "$TEMP_ROOT" || true
+        """
+    }
+}
